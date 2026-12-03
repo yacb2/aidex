@@ -103,7 +103,10 @@
 #                                            root or absolute; empty = beside it
 #                                            (<root>/../<project>-wt-<slug>). "../_worktrees"
 #                                            gives <root>/../_worktrees/<project>-wt-<slug>;
-#                                            `new` creates the directory. The sweeps read it too
+#                                            `new` creates the directory. The sweeps read it too.
+#                                            Setting or changing it moves only NEW worktrees; an
+#                                            existing one is still found by its path in `git
+#                                            worktree list` (BL-947)
 
 set -uo pipefail
 
@@ -212,6 +215,38 @@ else
   WT_PARENT_DIR="$ROOT/.."
 fi
 DEST_FOR() { printf '%s/%s-wt-%s\n' "$WT_PARENT_DIR" "$PROJECT" "$1"; }
+# Every worktree directory of this project. First each one git has registered
+# under the <project>-wt-<slug> name, wherever it is: one made before WT_PARENT
+# was set (or changed) lives where the old value put it, and finding worktrees
+# only through the current value made `down` skip it and still report it
+# removed (BL-947). The root participant's checkout IS the directory; another
+# participant's sits at <dir>/<basename>. A registration whose directory is gone
+# (git: prunable) is no worktree. Then each WT_PARENT entry git does not know: a
+# stray directory (STRAY-DIR in `list`) never hides the registered worktree, and
+# a slug with no registration still resolves to WT_PARENT. Compared resolved:
+# git prints real paths. A subshell with fd 9 closed: the slot lock's holders
+# call this, and a git it starts must not keep the lock (acquire_slot_lock).
+WT_DIRS() (
+  exec 9>&-
+  local d pp p seen=$'\n'
+  for pp in $WT_PARTICIPANTS; do
+    while IFS= read -r p; do
+      [[ "$pp" == . || "$pp" == ./ ]] || p="${p%/*}"   # both spellings of the root, as worktree-multi.sh
+      [[ "${p##*/}" == "$PROJECT"-wt-* && -d "$p" && "$seen" != *$'\n'"$p"$'\n'* ]] || continue
+      printf '%s\n' "$p"; seen="$seen$p"$'\n'
+    done < <(git -C "$ROOT/$pp" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  done
+  for d in "$WT_PARENT_DIR/$PROJECT"-wt-*; do
+    [[ -d "$d" && "$seen" != *$'\n'"$(cd "$d" && pwd -P)"$'\n'* ]] && printf '%s\n' "$d"
+  done
+)
+WT_DIR_FOR() {  # slug -> its directory from WT_DIRS, else where WT_PARENT puts it
+  local d
+  while IFS= read -r d; do
+    [[ "${d##*/}" == "$PROJECT-wt-$1" ]] && { printf '%s\n' "$d"; return 0; }
+  done < <(WT_DIRS)
+  DEST_FOR "$1"
+}
 # The compose project name, normalised the way Compose requires
 # (compose_project_name, _lib.sh). Only this name: DEST_FOR and the slot dir keep
 # the raw directory name.
@@ -273,10 +308,10 @@ slot_taken() { [[ -e "$1/slot-$2" || -L "$1/slot-$2" ]]; }
 # file is untrusted, and only a value that IS the slot holds it.
 SLOT_SIBLING() {  # slot -> slug of a worktree whose .wt-slot records it
   local d
-  for d in "$WT_PARENT_DIR/$PROJECT"-wt-*; do
+  while IFS= read -r d; do
     [[ "$(cat "$d/.wt-slot" 2>/dev/null)" == "$1" ]] || continue
     d="${d##*/}"; printf '%s' "${d#"${PROJECT}-wt-"}"; return 0
-  done
+  done < <(WT_DIRS)
   return 1
 }
 
@@ -373,7 +408,7 @@ if [[ "$cmd" == "list" ]]; then
   command -v docker >/dev/null 2>&1 \
     || { HAVE_DOCKER=false; warn "docker is not on PATH — STACK shows '?' (unknown), not down"; }
   hdr() { $PORCELAIN && return 0; [[ "$found" -eq 0 ]] && printf '%-20s %-5s %-28s %-9s %-7s %s\n' SLUG SLOT BRANCH STACK DIRTY DIR; }
-  for d in "$WT_PARENT_DIR/$PROJECT"-wt-*; do
+  while IFS= read -r d; do
     [[ -d "$d" ]] || continue
     hdr; found=1
     sg="$(basename "$d")"; sg="${sg#"${PROJECT}-wt-"}"
@@ -434,12 +469,12 @@ if [[ "$cmd" == "list" ]]; then
     else
       printf '%-20s %-5s %-28s %-9s %-7s %s\n' "$sg" "$slot" "$br" "$stack" "$dirty" "$d"
     fi
-  done
+  done < <(WT_DIRS)
   # A claim with no directory is a leak the agent must see, not a silent oddity.
   for f in "$(SLOTDIR_FOR)"/slot-*; do
     [[ -e "$f" ]] || continue
     cs="$(awk '{print $2}' "$f" 2>/dev/null)"
-    [[ -d "$(DEST_FOR "$cs")" ]] && continue
+    [[ -d "$(WT_DIR_FOR "$cs")" ]] && continue
     found=1
     # The claim's number by the slot rule, as for a worktree row (BL-804).
     ms="$(basename "$f")"; ms="${ms#slot-}"; VALID_SLOT "$ms" || ms='-'
@@ -489,7 +524,11 @@ if [[ -n "$SLOT" ]]; then
     || die "invalid --slot '$SLOT': must be an integer in 1..$WT_MAX_SLOTS (slot 0 is the main tree)"
 fi
 
-DEST="$(cd "$(dirname "$(DEST_FOR "$SLUG")")" && pwd -P)/$(basename "$(DEST_FOR "$SLUG")")"
+# Resolved through its PARENT (lsof reports resolved paths, see `holders`). A
+# parent that does not exist leaves it as written: the empty `cd` result made it
+# "/<project>-wt-<slug>" (BL-947).
+DEST="$(WT_DIR_FOR "$SLUG")"
+_p="$(cd "${DEST%/*}" 2>/dev/null && pwd -P)" && DEST="$_p/${DEST##*/}"
 CPROJ="$(PROJ_FOR "$SLUG")"
 
 # The offset scheme is only sound when one slot's whole port block clears the
@@ -1103,7 +1142,7 @@ if [[ "$cmd" == "new" ]]; then
       # had just withheld for exactly that reason, one `new` later. A wedged
       # daemon makes it hang under the lock: bounded by AIDEX_DOCKER_TIMEOUT
       # seconds, and a timeout is a failure.
-      if [[ ! -d "$(DEST_FOR "$cs")" ]] \
+      if [[ ! -d "$(WT_DIR_FOR "$cs")" ]] \
          && cids="$(exec 9>&-; with_timeout "${AIDEX_DOCKER_TIMEOUT:-30}" \
                       docker ps -aq --filter "label=com.docker.compose.project=$(PROJ_FOR "$cs")" 2>/dev/null)" \
          && [[ -z "$cids" ]]; then
@@ -1624,7 +1663,11 @@ if [[ "$cmd" == "down" ]]; then
     done
   fi
 
+  # Named for what happened: with no directory only the Docker teardown ran (the
+  # recovery path), and "removed <path>" over it was a false report (BL-947).
+  done_line="no worktree directory at $DEST — only the Docker teardown ran"
   if [[ -d "$DEST" ]]; then
+    done_line="removed $DEST"
     remove_args
     $FORCE && REMOVE_ARGS+=(--force)
     if ! ( cd "$ROOT" && AIDEX_WT_INTERNAL=1 bash "$MULTI" "${REMOVE_ARGS[@]}" ); then
@@ -1664,7 +1707,7 @@ if [[ "$cmd" == "down" ]]; then
     err "the Docker teardown is not verified: $unreclaimed."
     err "slot ${SLOT:-(none recorded)} stays claimed so nothing else takes it; re-run 'worktree.sh down $SLUG' once that is resolved."
   fi
-  ok "removed $DEST"
+  ok "$done_line"
 
   # The branch is the last thing a torn-down worktree leaves behind, and nothing
   # in the suite ever removed it — so every finished worktree left a branch in
