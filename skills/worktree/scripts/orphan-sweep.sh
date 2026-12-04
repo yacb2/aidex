@@ -3,7 +3,7 @@
 # (compose projects, volumes, images, dangling build layers, networks) left
 # behind by a skipped worktree teardown. Cross-checks discovered Docker
 # resources against the worktree directories that are actually still on disk
-# (siblings named `<project>-wt-<slug>`),
+# (`<project>-wt-<slug>` in WT_PARENT, or registered with git wherever it is),
 # and prints the exact reclaim command for each orphan. Outside --slug a compose
 # project gets a command only when none of its containers' working_dir labels names an
 # existing directory, none is running, restarting or paused (LIVE) and none is missing
@@ -126,6 +126,21 @@ in_scope() {
 #     <project>-wt-<slug>, where <project> is the main repo's basename. ---
 known_projects=()
 
+# First each worktree git has registered, wherever it is: one made before WT_PARENT
+# was set lives beside the root, and the glob below alone read its resources as
+# ORPHAN (BL-948). Same lookup as worktree.sh WT_DIRS: the root participant's checkout
+# IS the directory, another's sits at <dir>/<basename>; a registration whose directory
+# is gone is no live worktree. A path not ending in <project>-wt-<slug> (the main
+# checkout) yields a name no resource carries.
+cfg="$(wt_cfg_path "$WS_ROOT")" parts=""
+[[ -f "$cfg" ]] && parts="$(wt_cfg_field "$cfg" WT_PARTICIPANTS)"
+for pp in $parts; do
+  while IFS= read -r p; do
+    [[ -d "$p" ]] || continue    # the checkout itself: a nested one's wrapper can outlive it
+    [[ "$pp" == . || "$pp" == ./ ]] || p="${p%/*}"
+    known_projects+=("${PREFIX}${p##*/"$WS_NAME"-wt-}")
+  done < <(git -C "$WS_ROOT/$pp" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+done
 for d in "$WS_PARENT/$WS_NAME"-wt-*; do
   [[ -d "$d" ]] || continue
   d="$(basename "$d")"

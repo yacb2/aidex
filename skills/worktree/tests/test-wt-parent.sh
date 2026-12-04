@@ -30,8 +30,8 @@ cat > "$BIN/docker" <<'FAKE'
 case "$*" in
   "info") exit 0 ;;
   *"ps -aq"*) exit 0 ;;   # no container: the slot reaper's proof (BL-947 row)
-  *"ps -a"*) printf '%s\t%s\t\n' root-wt-p1 "" ;;
-  *"volume ls"*) echo root-wt-p1_db ;;
+  *"ps -a"*) printf '%b' "${STUB_PS:-root-wt-p1\t\t\n}" ;;   # project, working_dir, mounts, state
+  *"volume ls"*) echo "${STUB_VOLS:-root-wt-p1_db}" ;;
   *) exit 0 ;;
 esac
 FAKE
@@ -155,6 +155,28 @@ rm -f "$BIN/git"
 [[ "$(awk '{print $2}' "$TMPDIR/aidex-wt-slots-legacy/slot-1" 2>/dev/null)" == old ]] \
   || fail "BL-947: new reaped the claim of a pre-WT_PARENT worktree whose directory exists"
 
+# BL-948: orphan-sweep built its live set from the WT_PARENT glob only, so the
+# pre-WT_PARENT worktree's resources read as ORPHAN, with a `down` printed for them
+# (a container label pointing elsewhere: the worktree was moved with git). A
+# registration whose directory is gone stays orphan-eligible.
+sweep() {  # sweep <root> <slug>... — orphan-sweep output, docker listing a container and a volume per slug
+  local root="$1" ps="" vols="" n; shift
+  for n in "$@"; do ps="$ps$n\t$TMP/moved-away\t\texited\n"; vols="$vols$n"_db$'\n'; done
+  (cd "$root" && STUB_PS="$ps" STUB_VOLS="$vols" bash "$ORPHAN" 2>&1)
+}
+git_q -C "$l" worktree add -b wt/lost "$TMP/legacy-wt-lost" || fail "BL-948 fixture: worktree add lost failed"
+rm -rf "$TMP/legacy-wt-lost"
+# A registered worktree whose basename only ends like <ws>-wt-<slug> is not that slug.
+git_q -C "$l" worktree add -b wt/z "$TMP/xlegacy-wt-z" || fail "BL-948 fixture: worktree add xlegacy-wt-z failed"
+out="$(sweep "$l" legacy-wt-old legacy-wt-lost legacy-wt-z)"
+grep >/dev/null 'legacy-wt-old' <<<"$out" && fail "BL-948: orphan-sweep reported the live pre-WT_PARENT worktree: $out"
+grep >/dev/null 'ORPHAN compose project: legacy-wt-lost' <<<"$out" \
+  || fail "BL-948: a registration whose directory is gone must stay orphan-eligible: $out"
+grep >/dev/null 'ORPHAN compose project: legacy-wt-z' <<<"$out" \
+  || fail "BL-948: xlegacy-wt-z made the slug z of legacy live: $out"
+git_q -C "$l" worktree remove --force "$TMP/xlegacy-wt-z"
+git_q -C "$l" worktree prune
+
 # A stray directory at the WT_PARENT path (a dev server recreating its cache, the
 # shape `list` calls STRAY-DIR) must not hide the registered worktree.
 mkdir -p "$TMP/wts2/legacy-wt-old/x"
@@ -169,6 +191,8 @@ d2="$TMP/dotslash"
 mk_root dotslash . 'WT_PARTICIPANTS="./"'
 ( cd "$d2" && bash "$WT" new old --branch wt/old --no-infra ) >/dev/null 2>&1 || fail "BL-947: new old (./) failed"
 printf 'WT_PARTICIPANTS="./"\nWT_PARENT="../wts5"\n' > "$d2/.context/worktrees/config.env"
+out="$(sweep "$d2" dotslash-wt-old)"
+grep >/dev/null 'dotslash-wt-old' <<<"$out" && fail "BL-948: orphan-sweep reported the ./ root participant's live worktree: $out"
 out="$(cd "$d2" && bash "$WT" down old 2>&1)" || fail "BL-947: down old (./) failed: $out"
 git -C "$d2" worktree list | grep >/dev/null 'dotslash-wt-old' && fail "BL-947: down left the ./ root participant's worktree registered"
 only_removed "$out" "$TMP/dotslash-wt-old" \
@@ -178,7 +202,16 @@ only_removed "$out" "$TMP/dotslash-wt-old" \
 s="$TMP/split"
 mk_root split apps/backend 'WT_PARTICIPANTS="apps/backend"'
 ( cd "$s" && bash "$WT" new sx --branch wt/sx --no-infra ) >/dev/null 2>&1 || fail "BL-947: new sx failed"
+# sy's checkout deleted without a prune, its wrapper kept: the checkout decides, not the wrapper.
+( cd "$s" && bash "$WT" new sy --branch wt/sy --no-infra ) >/dev/null 2>&1 || fail "BL-948 fixture: new sy failed"
+[[ -d "$TMP/split-wt-sy/backend" ]] || fail "BL-948 fixture: sy's checkout is not at $TMP/split-wt-sy/backend"
+rm -rf "$TMP/split-wt-sy/backend"
 printf 'WT_PARTICIPANTS="apps/backend"\nWT_PARENT="../wts3"\n' > "$s/.context/worktrees/config.env"
+out="$(sweep "$s" split-wt-sx split-wt-sy)"
+grep >/dev/null 'split-wt-sx' <<<"$out" && fail "BL-948: orphan-sweep reported the nested participant's live worktree: $out"
+grep >/dev/null 'ORPHAN compose project: split-wt-sy' <<<"$out" \
+  || fail "BL-948: a nested checkout gone with its wrapper kept must stay orphan-eligible: $out"
+git_q -C "$s/apps/backend" worktree prune
 out="$(cd "$s" && bash "$WT" down sx 2>&1)" || fail "BL-947: down sx failed: $out"
 git -C "$s/apps/backend" worktree list | grep >/dev/null 'split-wt-sx' && fail "BL-947: down left the nested participant's pre-WT_PARENT worktree registered"
 only_removed "$out" "$TMP/split-wt-sx" \

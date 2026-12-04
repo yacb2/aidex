@@ -18,7 +18,7 @@ removal command. A live worktree moved with a plain `mv` reads as a candidate un
 stack is recreated, so verify by hand with the user before removing anything.
 
 The default sweep of the no-args status check (its step 4) is not a second opinion on a candidate: it judges liveness
-by `$WS_PARENT/$WS_NAME-wt-*` directories, then by the same `working_dir` label, then by
+by the registered worktrees still on disk and the `$WS_PARENT/$WS_NAME-wt-*` directories, then by the same `working_dir` label, then by
 container state, so a worktree moved with a plain `mv` whose stack is stopped (stale
 label, nothing running) still gets `down`, `rmi` and `network rm`. A project whose
 `working_dir` exists prints `LIVE (working_dir exists)`, one with a running, restarting or
