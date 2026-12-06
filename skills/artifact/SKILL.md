@@ -204,8 +204,8 @@ on the HTML route) has passed `check-artifact`:
    and why.
 3. Score 9 or more: hand over. Under 9: fix the defects its FIXES list names, then run
    the loop again — **at most 3 rounds**. After round 1, if line 7 is met, open the page for the
-   owner and say in one line that fixes continue and they should reload; the remaining
-   rounds run after the open. If line 7 is not met, fix first. Still under 9 after the third: hand over with
+   owner with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` (it opens the page once; a second call in the same turn is refused) and say in one line that fixes continue and they should reload; the remaining
+   rounds run after the open, and each later round the owner's reply starts re-runs `open-page.sh`, which reloads the same tab instead of adding one. If line 7 is not met, fix first. Still under 9 after the third: hand over with
    the grader's remaining deductions stated in the reply, never silently.
 
 `model-policy: per-stage`: the grader pins its own model (`agents/artifact-grader.md`,

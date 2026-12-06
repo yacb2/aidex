@@ -48,6 +48,21 @@ CANON_FILE="$REPO_ROOT/skills/artifact/references/02-local-first-artifacts.md"
 ROUTE_B_FILE="$REPO_ROOT/skills/artifact/references/route-b.md"
 ROUTE_B_FLAT="$(tr '\n' ' ' < "$ROUTE_B_FILE" | tr -s ' ')"
 
+# BL-955: the per-turn guard refuses a second open-page.sh in one turn, so the quality loop
+# must keep telling the owner to reload after round 1's open, and say who re-runs the script.
+SKILL_FLAT="$(tr '\n' ' ' < "$REPO_ROOT/skills/artifact/SKILL.md" | tr -s ' ')"
+if ! grep -qF "open-page.sh" <<<"$SKILL_FLAT" || ! grep -qF "fixes continue and they should reload" <<<"$SKILL_FLAT"; then
+  fail "artifact SKILL.md step 3 lost the open-page.sh call or the 'fixes continue and they should reload' instruction"
+fi
+# ...and no doc promises an in-turn reload: each one that names open-page.sh says the
+# second call in the same turn is refused.
+for doc in "$REPO_ROOT/skills/artifact/SKILL.md" "$ROUTE_B_FILE" "$REPO_ROOT/skills/artifact/references/02-local-first-artifacts.md"; do
+  flat="$(tr '\n' ' ' < "$doc" | tr -s ' ')"
+  if ! grep -qF "a second call in the same turn is refused" <<<"$flat"; then
+    fail "$(basename "$doc") names open-page.sh without saying a second call in the same turn is refused"
+  fi
+done
+
 # --- Task 6.1a: the always-on rule keeps routing + both gates + the pointer ---
 if [ ! -f "$RULE_FILE" ]; then
   fail "rule file not found ($RULE_FILE)"
@@ -77,7 +92,7 @@ else
   if ! grep -q "sibling" "$CANON_FILE"; then
     fail "canon missing behavior 2 (sibling placement)"
   fi
-  if ! grep -q "open <file>" <<<"$ROUTE_B_FLAT"; then
+  if ! grep -q "open-page.sh" <<<"$ROUTE_B_FLAT"; then
     fail "canon missing behavior 3 (open locally)"
   fi
   if ! grep -q "<slug>-report.html" "$ROUTE_B_FILE"; then

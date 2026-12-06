@@ -36,6 +36,11 @@
 # toward allowing an open is the right direction for a friction guard.
 #
 # State: ${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/open-once/<session>.tsv, one "<turn>\t<path>" line per open.
+# `open-page.sh <page>` (skills/artifact/scripts/open-page.sh, BL-955) is an open too, in every
+# rule below: the per-turn guard, the Stop check, the kit gate and the build lock treat it
+# exactly like `open`, in any spelling (env assignments, any shell, run directly). A path named
+# by two opens in ONE command (`open-page.sh P && open P`) is a repeat as well. The Stop
+# message names open-page.sh as the command to run.
 # Fails open on every path: no python3, no transcript, malformed JSON -> silent exit 0.
 #
 # THE OTHER DIRECTION (BL-678, owner decision 2026-10-06). The same turn counter also
@@ -46,7 +51,7 @@
 #     `wrap-report.sh` run in <session>.wraps.tsv, as "<turn>\t<path>". Not `--building`
 #     (a delegated build is opened after its hand-back) and not `--done`.
 #   Stop: a page wrapped in THIS turn with no open of it in this turn blocks the stop,
-#     naming the path and the `open` command, ONCE per turn ("<turn>\tBLOCKED" in the
+#     naming the path and the `open-page.sh` command, ONCE per turn ("<turn>\tBLOCKED" in the
 #     same file, plus stop_hook_active as a second guard). It never blocks twice.
 # Exempt: any event carrying agent_id (only the main session opens pages) and a page
 # under a temp dir (tests and evals wrap there). Fail open on any error.
@@ -85,6 +90,9 @@ command -v python3 >/dev/null 2>&1 || exit 0
 exec python3 -c '
 import json, os, re, shlex, sys, time
 from urllib.parse import unquote
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(sys.argv[1]))) if len(sys.argv) > 1 else ""
+
 
 def out(payload):
     print(json.dumps(payload))
@@ -174,6 +182,31 @@ def in_temp_dir(path):
                real.startswith(os.path.realpath(r) + os.sep) for r in roots)
 
 
+def open_args(tokens):
+    """The arguments of an `open` or an `open-page.sh` command, else None. Leading
+    `NAME=value` assignments are skipped; the script may be run through any shell
+    (`bash`, `/bin/zsh -e`, ...) or directly."""
+    while tokens and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+        tokens = tokens[1:]
+    if not tokens:
+        return None, False
+
+    def is_script(t):
+        return t == "open-page.sh" or t.endswith("/open-page.sh")
+    if tokens[0] == "open" or tokens[0].endswith("/open"):
+        return tokens[1:], False
+    if os.path.basename(tokens[0]) in ("bash", "sh", "zsh", "dash", "ksh"):
+        rest = tokens[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        if rest and is_script(rest[0]):
+            return rest[1:], True
+        return None, False
+    if is_script(tokens[0]):
+        return tokens[1:], True
+    return None, False
+
+
 def open_paths(command):
     """Every path an `open` segment of `command` names, in all its spellings."""
     segments = [command]
@@ -185,9 +218,10 @@ def open_paths(command):
             tokens = shlex.split(seg)
         except ValueError:
             continue
-        if not tokens or not (tokens[0] == "open" or tokens[0].endswith("/open")):
+        args, _ = open_args(tokens)
+        if args is None:
             continue
-        args, i = tokens[1:], 0
+        i = 0
         while i < len(args):
             if args[i] in ("-a", "-b", "--args"):
                 i += 2
@@ -282,7 +316,8 @@ def wrap_events(data):
     lines = ["A page was wrapped in this turn and never opened:", ""]
     lines += ["  " + p for p in pending]
     lines += ["", "If it is ready, open it and say so in your reply:", ""]
-    lines += ["  open " + shlex.quote(p) for p in pending]
+    script = os.path.join(ROOT, "skills", "artifact", "scripts", "open-page.sh")
+    lines += ["  bash %s %s" % (shlex.quote(script), shlex.quote(p)) for p in pending]
     lines += ["", "If it is still being graded or revised, or should not be opened, "
                   "stop again and say so; this check blocks only once per turn."]
     out({"decision": "block", "reason": "\n".join(lines)})
@@ -327,6 +362,8 @@ try:
 
     targets = []
     no_gate = set()
+    hits = []
+    via_script = set()   # only to word the refusal; every rule treats both alike
     for seg in segments:
         try:
             tokens = shlex.split(seg)
@@ -334,10 +371,9 @@ try:
             continue
         if not tokens:
             continue
-        head = tokens[0]
-        if head != "open" and not head.endswith("/open"):
+        args, is_script = open_args(tokens)
+        if args is None:
             continue
-        args = tokens[1:]
         not_a_view = any(x in ("-R", "-t", "-e") for x in args)
         i = 0
         while i < len(args):
@@ -350,8 +386,12 @@ try:
                 i += 1
                 continue
             for p in candidates(a):
+                if os.path.isfile(p):
+                    hits.append(p)
                 if os.path.isfile(p) and p not in targets:
                     targets.append(p)
+                    if is_script:
+                        via_script.add(p)
                     if not_a_view:
                         no_gate.add(p)
                     break
@@ -485,18 +525,31 @@ try:
                 if len(parts) == 2 and parts[0] == str(turn):
                     seen.add(parts[1])
 
-    repeats = [p for p in targets if p in seen]
+    repeats = [p for p in targets if p in seen] + [p for p in dict.fromkeys(hits) if hits.count(p) > 1 and p not in seen]
     if repeats:
         lines = ["This file was already opened since the last thing the user said:", ""]
         lines += ["  " + p for p in repeats]
-        lines += ["",
-                  "skills/artifact/references/route-b.md, step 7 (Open it locally): open the page ONCE, when it "
-                  "is final. Finish verifying it — check-artifact.sh, DevTools, whatever "
-                  "is left — and let the open you already did stand. A second tab of the "
-                  "same page is how the reader ends up reading a stale one.",
-                  "",
-                  "If the page changed in a way the reader has to see, say so in your "
-                  "reply and let them ask; their next message clears this."]
+        if any(p not in seen for p in repeats):
+            # one command naming the page twice: nothing has opened yet, the deny stops both
+            lines += ["",
+                      "This command opens the same page twice. Run "
+                      "`bash \"${CLAUDE_SKILL_DIR}/scripts/open-page.sh\" <page>.html` once, "
+                      "alone; it opens the page, or reloads the tab already showing it."]
+        elif all(p in via_script for p in repeats):
+            lines += ["",
+                      "The page was already opened this turn by open-page.sh. Do not call it "
+                      "again: say in your reply that the page changed and the owner should "
+                      "reload that tab; their next message clears this, and the next "
+                      "open-page.sh call then reloads the same tab."]
+        else:
+            lines += ["",
+                      "skills/artifact/references/route-b.md, step 7 (Open it locally): open the page ONCE, when it "
+                      "is final. Finish verifying it — check-artifact.sh, DevTools, whatever "
+                      "is left — and let the open you already did stand. A second tab of the "
+                      "same page is how the reader ends up reading a stale one.",
+                      "",
+                      "If the page changed in a way the reader has to see, say so in your "
+                      "reply and let them ask; their next message clears this."]
         payload = {"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
@@ -515,4 +568,4 @@ try:
 except Exception:
     pass
 sys.exit(0)
-'
+' "$0"

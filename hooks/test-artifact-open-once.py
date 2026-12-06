@@ -366,6 +366,79 @@ def kit_cells():
         check("a kit page under _tmp/ui-contract opens", (rc, d), (0, ""))
 
 
+def open_page_cells():
+    """BL-955: `open-page.sh <page>` is an open in every rule: the Stop check, the per-turn
+    guard (a repeat in one turn is refused, a new owner message releases it) and the kit
+    gate; the refusal of a repeat tells the model to ask the owner to reload."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    script = "bash \"/x/skills/artifact/scripts/open-page.sh\""
+    with tempfile.TemporaryDirectory() as home, \
+            tempfile.TemporaryDirectory(dir=here) as pages:
+        page = os.path.join(pages, "wrapped.html")
+        open(page, "w").write("<p>x</p>")
+        tr = os.path.join(home, "t.jsonl")
+        transcript(tr, 1)
+
+        wrap_post(home, tr, page)
+        rc, out = event("Stop", home, tr)
+        reason = json.loads(out or "{}").get("reason", "")
+        want = os.path.join(os.path.dirname(here), "skills", "artifact", "scripts", "open-page.sh")
+        check("Stop suggests open-page.sh, not a bare open",
+              ("bash %s %s" % (want, page) in reason, "  open " in reason), (True, False))
+
+        transcript(tr, 2)
+        wrap_post(home, tr, page)
+        rc, d, _ = run("%s %s" % (script, page), home, session="w1", transcript_path=tr)
+        check("open-page.sh is allowed", (rc, d), (0, ""))
+        rc, out = event("Stop", home, tr)
+        check("wrap then open-page.sh: Stop does not block", (rc, out.strip()), (0, ""))
+        rc, d, _ = run("%s %s" % (script, page), home, session="w1", transcript_path=tr)
+        check("a second open-page.sh in the same turn is refused like open", (rc, d), (0, "deny"))
+        _, _, out = run("%s %s" % (script, page), home, session="w1", transcript_path=tr)
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        check("the open-page.sh refusal says reload and never claims a second tab",
+              ("reload" in reason, "second tab" in reason), (True, False))
+        _, _, out = run("open %s" % page, home, session="w1", transcript_path=tr)
+        check("the bare-open refusal keeps the second-tab warning",
+              "second tab" in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"], True)
+        rc, d, _ = run("open %s" % page, home, session="w1", transcript_path=tr)
+        check("a bare open after open-page.sh in the same turn is refused", d, "deny")
+        transcript(tr, 22)
+        rc, d, _ = run("%s %s" % (script, page), home, session="w1", transcript_path=tr)
+        check("a new user message releases open-page.sh", (rc, d), (0, ""))
+        rc, d, so = run("%s %s && open %s" % (script, page, page), home, session="w5", transcript_path=tr)
+        check("open-page.sh P && open P in one command is refused", d, "deny")
+        check("a same-command double open says twice, never 'already opened this turn'",
+              ("twice" in so, "already opened this turn" in so), (True, False))
+
+        transcript(tr, 3)
+        wrap_post(home, tr, page, session="w2")
+        rc, out = event("Stop", home, tr, session="w2")
+        check("control: a wrap with no open still blocks", decision(out), "block")
+        transcript(tr, 4)
+        cmd = "bash skills/artifact/scripts/wrap-report.sh --title T --in b.html --out %s && %s %s" \
+            % (page, script, page)
+        event("PostToolUse", home, tr, session="w3", tool_name="Bash", tool_input={"command": cmd})
+        rc, out = event("Stop", home, tr, session="w3")
+        check("compound wrap && open-page.sh counts as the open", (rc, out.strip()), (0, ""))
+
+        bare = os.path.join(home, "proj/.context/reports/bare.html")
+        os.makedirs(os.path.dirname(bare))
+        open(bare, "w").write("<p>hand written</p>")
+        rc, d, _ = run("%s %s" % (script, bare), home, session="w4", transcript_path=tr)
+        check("kit gate applies to open-page.sh", (rc, d), (0, "deny"))
+        for label, pre in (("env assignment", "AIDEX_OPEN=x bash \"/x/skills/artifact/scripts/open-page.sh\""),
+                           ("/bin/bash with -e", "/bin/bash -e /x/open-page.sh"),
+                           ("zsh", "zsh /x/open-page.sh"),
+                           ("sh by absolute path", "/usr/bin/sh /x/open-page.sh"),
+                           ("run directly", "/x/skills/artifact/scripts/open-page.sh"),
+                           ("env prefix and direct", "A=1 B=2 ./open-page.sh")):
+            rc, d, _ = run("%s %s" % (pre, bare), home, session="sp", transcript_path=tr)
+            check("kit gate sees open-page.sh spelled as: " + label, (rc, d), (0, "deny"))
+        rc, d, _ = run("echo open-page.sh %s" % bare, home, session="w4", transcript_path=tr)
+        check("open-page.sh as an argument is not an open", (rc, d), (0, ""))
+
+
 def main():
     if not os.path.exists(HOOK):
         print("no hook at %s" % HOOK)
@@ -587,6 +660,8 @@ def main():
     wrap_cells()
 
     cfg_cells()
+
+    open_page_cells()
 
     print("%s — artifact open-once: %d passed, %d failed"
           % ("FAIL" if FAIL else "OK", PASS, FAIL))
