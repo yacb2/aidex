@@ -26,10 +26,18 @@ paragraph:
   characters reaches the agent only as a ~2 KB preview, so `cat`, `sed` or `head` of it reads
   almost nothing (measured on aidex:artifact-sonnet runs).
 - **"what you deliberately left alone"**, inside what to return: every defect or edge the
-  delegate saw and did not touch, one line each, no fix. A delegate is fresh by
+  delegate saw and did not touch, one line each, no fix, and every decision it took that the
+  brief left open (a default, a scope cut, a requirement it read one way when two clashed),
+  one line each. A delegate is fresh by
   construction, and a fresh context is the one that lacks the caution a long session builds
   up, so this section is what restores it, for a small extra cost. Say it in your own
-  session's work too while the context is still young.
+  session's work too while the context is still young. Agents reinterpret silently: a
+  prompt rewriter executed 2 of 5 context additions with no go, and none was reported.
+
+**On a hand-back, re-open what a decision rests on.** Before a decision, a page or a commit
+rests on a delegate's figure or file:line, re-open that one at its source. This checks the
+deciding item; it does not redo the lookup. Lookup delegates report line numbers they did
+not re-check (3 of 4 said so in one run, 2026-12-05).
 
 ## When delegating pays
 
