@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse/Bash: refuse sleep-polling loops inside subagents.
+"""PreToolUse/Bash: refuse sleep-polling and empty wait loops inside subagents.
 
 Claude Code also runs this Bash-matched hook for Monitor, whose payload carries a command
 too; Monitor is notification-based, so any tool_name other than Bash is let through (BL-907).
@@ -8,6 +8,11 @@ A delegate that runs `until ...; do sleep N; done` (or the `while`/`for` form) s
 timeout and reads as a hung run; most mid-run stalls of delegates come from the delegate
 blocked on its own Bash call. The guard denies such a command when the call comes from a
 subagent (the payload carries `agent_id`). The main session is never touched.
+
+It also denies a `while`/`until` loop whose body runs nothing but `:`, `true` or `wait` (an empty
+body included): `until grep -q X out; do :; done` spins a CPU core until the condition holds and
+one stayed alive for about 20 h (BL-942). `for` loops, a `while` whose condition starts with `read` (it ends at EOF) and any body with a real
+command, an assignment included, stay allowed.
 
 The command is split into words and separators by one linear regex and walked token by
 token: `sleep` counts only in command position inside a loop condition or body, so `sleep` or a
@@ -19,6 +24,7 @@ unknown character (such as a non-breaking space outside quotes) is allowed.
 import json, re, sys
 
 LOOPS = {"for", "while", "until"}
+NOOPS = {":", "true", "wait"}
 KEYWORDS = {"do", "then", "else", "elif", "if", "fi", "{", "}", "!", "while", "until"}
 WRAPPERS = {"timeout", "nice", "env", "command", "exec", "nohup", "time"}
 SHELLS = {"bash", "sh", "zsh"}
@@ -42,7 +48,8 @@ TOKEN = re.compile(
 UNQUOTE = re.compile(r"""'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)""", re.S)
 
 REASON = (
-    "Sleep loops are refused in subagents, even a short, bounded one: a delegate waiting inside "
+    "Sleep loops are refused in subagents, even a short, bounded one, and so is an empty wait loop "
+    "(`until ...; do :; done`), which spins a CPU core: a delegate waiting inside "
     "its own Bash call sits on the timeout and reads as hung. Never poll. Run a long command once "
     "in the foreground, with the Bash tool's timeout parameter raised toward its maximum; if the "
     "result says the command is running in the background, follow that result's own instruction "
@@ -76,14 +83,18 @@ def unquote(word):
 
 
 def polls(cmd, in_loop=False):
-    """True when `sleep` runs in command position inside a loop condition or body."""
+    """True when `sleep` runs in command position inside a loop condition or body, or when a
+    `while`/`until` body runs only no-ops (`:`, `true`, `wait`)."""
     toks = tokens(cmd)
     if toks is None:
         return False
-    open_loops, header, cmd_pos, wrapped, skip_word = 0, False, True, False, False
+    loops, header, cmd_pos, wrapped, skip_word = [], False, True, False, False  # loops: [word, in body, ran a command, condition starts with read]
+    cond_first = False  # the next command word is the first of a new while condition
     for i, (sep, t) in enumerate(toks):
         if header:  # `for` header words are not commands; it ends at `do`
             header = t != "do"
+            if not header:
+                loops[-1][1] = True
         elif sep:
             skip_word = "<" in t or ">" in t  # a redirect takes the next word as a filename
             if not skip_word:
@@ -92,16 +103,36 @@ def polls(cmd, in_loop=False):
             skip_word = False
         elif wrapped and t in WRAP_VALUE_OPTS:  # `timeout -s KILL`: the value is not the command
             skip_word = True
-        elif not cmd_pos or (wrapped and WRAP_ARG.fullmatch(t)) or ASSIGN.match(t):
+        elif cmd_pos and ASSIGN.match(t):  # an assignment is a real statement of the body
+            for lp in loops:
+                lp[2] |= lp[1]
+        elif not cmd_pos or (wrapped and WRAP_ARG.fullmatch(t)):
             continue
         elif t in KEYWORDS or t in LOOPS:
-            open_loops += t in LOOPS
+            if t in LOOPS:
+                for lp in loops:  # a nested loop is a command of the enclosing body
+                    lp[2] |= lp[1]
+                loops.append([t, False, False, False])
+                cond_first = t == "while"
+            elif t == "do" and loops:
+                loops[-1][1], cond_first = True, False
+            elif t == "!":  # `while ! read` waits for input: it spins like `until read`
+                cond_first = False
             header = t == "for"
         elif t == "done":
-            open_loops, cmd_pos = max(open_loops - 1, 0), False
+            cmd_pos = False
+            if loops:
+                word, in_body, ran, reads = loops.pop()
+                if word != "for" and in_body and not ran and not reads:  # no `do` seen: not a shell loop (heredoc prose)
+                    return True
         else:
             base = unquote(t).rsplit("/", 1)[-1]
-            if base == "sleep" and (open_loops or in_loop):
+            if cond_first:  # `while read ...` ends at EOF, so a no-op body does not spin
+                loops[-1][3], cond_first = base == "read", False
+            if base not in NOOPS:
+                for lp in loops:
+                    lp[2] |= lp[1]
+            if base == "sleep" and (loops or in_loop):
                 return True
             if base in SHELLS:  # walk the script of `bash -c`, `sh -lc`, `bash -o pipefail -c`, ...
                 j, has_c = i + 1, False
@@ -115,7 +146,7 @@ def polls(cmd, in_loop=False):
                     else:
                         values = sum(opt.count(x) for x in letters)
                     j += 1 + (values if short else opt in SHELL_VALUE_OPTS)
-                if has_c and j < len(toks) and polls(unquote(toks[j][1]), in_loop or open_loops > 0):
+                if has_c and j < len(toks) and polls(unquote(toks[j][1]), in_loop or bool(loops)):
                     return True
             wrapped = cmd_pos = base in WRAPPERS
     return False
