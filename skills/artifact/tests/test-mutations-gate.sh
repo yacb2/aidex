@@ -100,7 +100,7 @@ gate FAKE_BUILD=accept FAKE_PAGE="$TMP/page-right" AIDEX_RENDER_PROBE="$TMP/prob
 # The cases' masthead predates title-work-id: the gate adds the page's stem as the id, so a
 # case is refused for its own mistake, never for a missing work-id.
 gate FAKE_BUILD=accept FAKE_PAGE="$TMP/page-right" FAKE_SEEN="$TMP/seen.spec.md" AIDEX_RENDER_PROBE="$TMP/probe-clean.sh" -- --only 1
-head -1 "$TMP/seen.spec.md" 2>/dev/null | grep -q '^::: masthead {work-id="m1" ' \
+sed -n 1,1p "$TMP/seen.spec.md" 2>/dev/null | grep >/dev/null '^::: masthead {work-id="m1" ' \
   && ok "the case spec reaches the builder with work-id=\"<page stem>\" on its masthead" \
   || bad "no stem work-id on the built case spec: $(head -1 "$TMP/seen.spec.md" 2>/dev/null)"
 
