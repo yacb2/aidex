@@ -1964,6 +1964,63 @@ try:
               ('data-id="%s"' % ident) in page)
 
     print()
+    print("== --check runs the contract once: the wrap's own run is the gate ==")
+    # wrap-report.sh --out runs check-artifact.sh (with --prev / --new-round) and
+    # exits 0 only when it passed, so --check does not run it a second time (2-14 s
+    # a build under load). A copy of the scripts dir whose check-artifact.sh counts
+    # its runs and then runs the real checker shows how many ran.
+    head_one_option = (
+        '::: masthead {eyebrow="F" byline="Fuente: test" visual="none: formato"}\n'
+        '# Página\n\nUna pregunta.\n:::\n\n'
+        '::: group {#G1 title="Grupo"}\n::: item {#Q1 title="P"}\n'
+        'Situación hoy. ¿Qué hacemos?\n\n- A {recommended}\n:::\n:::\n\n'
+        '::: notes {title="Notas"}\n:::\n')
+    # The scripts reach their siblings by relative path (../../../conventions/scripts,
+    # ../assets), so the copy keeps the skills/ layout and links the one it does not edit.
+    skills = os.path.join(tmp, "counted-skills")
+    real_skills = os.path.dirname(os.path.dirname(SCRIPTS))
+    os.makedirs(os.path.join(skills, "artifact"))
+    os.symlink(os.path.join(real_skills, "conventions"),
+               os.path.join(skills, "conventions"))
+    for sub in os.listdir(os.path.dirname(SCRIPTS)):
+        if sub not in ("tests", "evals", "scripts"):
+            os.symlink(os.path.join(os.path.dirname(SCRIPTS), sub),
+                       os.path.join(skills, "artifact", sub))
+    counted = os.path.join(skills, "artifact", "scripts")
+    shutil.copytree(SCRIPTS, counted, ignore=shutil.ignore_patterns("__pycache__"))
+    counter = os.path.join(tmp, "check-runs")
+    with open(os.path.join(counted, "check-artifact.sh"), "w") as fh:
+        fh.write('#!/usr/bin/env bash\necho run >> "%s"\n'
+                 'exec python3 "%s/dash/check_artifact.py" "$@"\n' % (counter, counted))
+
+    def counted_build(spec_file, fout):
+        if os.path.exists(counter):
+            os.unlink(counter)
+        r = subprocess.run([sys.executable, os.path.join(counted, "spec_build.py"),
+                            spec_file, "-o", fout, "--check"],
+                           capture_output=True, text=True)
+        runs = (open(counter).read().count("run")
+                if os.path.exists(counter) else 0)
+        return r, runs
+
+    cdir = os.path.join(tmp, "counted")
+    os.mkdir(cdir)
+    r, runs = counted_build(spec_path, os.path.join(cdir, "ok.html"))
+    check("a passing --check build exits 0", r.returncode == 0, r.stdout + r.stderr)
+    check("...and ran check-artifact.sh once (the wrap's), got %d" % runs,
+          runs == 1, r.stdout + r.stderr)
+    one_option = os.path.join(cdir, "one.spec.md")
+    with open(one_option, "w", encoding="utf-8") as fh:
+        fh.write(head_one_option)
+    r, runs = counted_build(one_option, os.path.join(cdir, "one.html"))
+    check("a page that fails its contract exits non-zero with the violation printed",
+          r.returncode != 0 and "[decision-item-without-options]" in r.stdout
+          and "contract violation" in r.stdout, r.stdout + r.stderr)
+    check("...having run check-artifact.sh once, got %d" % runs, runs == 1,
+          r.stdout + r.stderr)
+    check("...and wrote no page", not os.path.exists(os.path.join(cdir, "one.html")))
+
+    print()
     print("== a top-level code fence left open at EOF is named (BL-848) ==")
     # The grammar lets an unclosed ``` take the rest of the spec as code. Placed
     # before `::: group`, it swallowed every later block and the page still built

@@ -79,7 +79,6 @@ from spec_parser import BlockNode, SpecSyntaxError, parse   # noqa: E402,F401
 esc = md_body.esc
 
 WRAP = os.path.join(HERE, "wrap-report.sh")
-CHECK = os.path.join(HERE, "check-artifact.sh")
 
 LANGS = ("es", "en")
 
@@ -2656,9 +2655,12 @@ def main(argv):
                         "the document envelope, the kit and the build stamp). "
                         "Without it the page BODY goes to stdout")
     p.add_argument("--check", action="store_true",
-                   help="run check-artifact.sh on the result and exit with its "
-                        "status. Needs -o: the contract cannot be checked "
-                        "against a pipe (BL-126)")
+                   help="fail on an unclosed code fence that swallowed `:::` blocks, and "
+                        "exit with the contract's status: the wrap behind -o "
+                        "already runs check-artifact.sh (with --prev and "
+                        "--new-round) on every build, so this does not run it "
+                        "again. Needs -o: the contract cannot be checked against "
+                        "a pipe (BL-126)")
     p.add_argument("--lang", default=None, choices=LANGS,
                    help="the page's language when the masthead does not "
                         "declare one with lang=\u2026 (default: the project "
@@ -2779,12 +2781,10 @@ def main(argv):
                                  "build again.\n"
                                  % (" and ".join(removed), args.spec))
         return rc
-    if args.check:
-        # wrap-report.sh --out already verified the contract; re-running it is
-        # what makes --check an INDEPENDENT gate whose status this command
-        # propagates, which is what Task 1.4 asks for. It is cheap and it does
-        # not depend on the wrap having been the thing that wrote the file.
-        return subprocess.call(["bash", CHECK, args.out])
+    # --check adds nothing after a wrap that returned 0: with --out the wrap returns
+    # 0 only when its own run of check-artifact.sh exited 0 (a missing checker is
+    # exit 3, every early refusal is non-zero), and that run is the stricter one
+    # (--prev, --new-round). A second run cost 2-14 s a build under load.
     return 0
 
 

@@ -602,6 +602,22 @@ PY
 [[ "$chk" == ok ]] && ok "tiles span a 13,500 px page, each a full viewport, overlapping, all distinct, ids in page order" || bad "tall page manifest: $chk"
 grep -q '^SHOTS run=' <<<"$out" && grep -q "^SHOT .*tall-shots.json$" <<<"$out" \
   && ok "the probe prints the run stamp and the files it wrote" || bad "no SHOTS lines: $out"
+# The four views of a page run concurrently; what is written and listed stays in the fixed order
+# (1280 full page, its tiles, 390 full page, its tiles, then the manifest), in the SHOT lines
+# and in the manifest's own `written` list alike.
+chk="$(PROBE_OUT="$out" python3 - "$man" <<'PY'
+import json, os, sys
+m = json.load(open(sys.argv[1]))
+base = os.path.dirname(sys.argv[1])
+shot = [os.path.relpath(l[5:], base) for l in os.environ["PROBE_OUT"].splitlines() if l.startswith("SHOT ")]
+want = []
+for w in ("1280", "390"):
+    want += [m["widths"][w]["fullpage"]] + [t["file"] for t in m["widths"][w]["tiles"]]
+want.append(os.path.basename(sys.argv[1]))
+print("ok" if shot == want and m["written"] == want and len(want) > 4 else f"shot={shot} written={m['written']} want={want}")
+PY
+)"
+[[ "$chk" == ok ]] && ok "SHOT lines and the manifest's written list run 1280 full page, 1280 tiles, 390 full page, 390 tiles, manifest" || bad "shot order: $chk"
 python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["ids"]==[] else 1)' "$TMP/shots/clean-shots.json" \
   && ok "a page with no items has an empty id list" || bad "clean manifest: $(cat "$TMP/shots/clean-shots.json" 2>&1)"
 

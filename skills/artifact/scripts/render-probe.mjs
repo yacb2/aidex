@@ -593,7 +593,7 @@ catch (e) {
 // Chromium needs no kill of its own: it exits when this process's pipe to it closes.
 const deadline = (Number(process.env.AIDEX_PROBE_DEADLINE) || 60) * files.length;
 setTimeout(() => {
-  console.error(`render-probe: CRASH on ${current}: no verdict before the ${deadline} s deadline`);
+  console.error(`render-probe: CRASH on ${live.size ? [...live].join(', ') : current}: no verdict before the ${deadline} s deadline`);
   process.exit(4);
 }, deadline * 1000).unref();
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -609,6 +609,7 @@ const VIEW_H = 900;
 const manifests = new Map();
 const written = [];
 let current = '';
+const live = new Set();   // views in flight (they run concurrently), named by the deadline message
 const brief = (x, n = 60) => String(x).replace(/\s+/g, ' ').trim().slice(0, n);
 
 // --- --invariants: the rendered-DOM invariants (tests/invariants/catalog.md) ---------------
@@ -782,17 +783,19 @@ if (inv) {
   console.log(`INVARIANTS pages=${n} violations=${bad}`);
   process.exit(bad ? 1 : 0);
 }
-try {
-for (const f of files) for (const width of [1280, 390]) {
-  current = `${f} @${width}px`;
-  const d = [];
-  let unmeasured = 0;
-  // the geometry checks and every contract class run in the dark scheme; contrast runs
-  // again in the light one, since a label can pass in one scheme and fail in the other
-  for (const scheme of ['dark', 'light']) {
+// One view = one page (a width in a colour scheme). The views of a file run concurrently in
+// the one browser, so the wall time is about the slowest view, not the sum; each returns what
+// it found and what it wrote, and the results are merged below in the fixed order
+// (1280 then 390, dark then light), so every line, list and manifest is as the sequential run's.
+const view = async (f, width, scheme) => {
     const geometry = !only && scheme === 'dark';
     const classes = CONTRACT.filter(k => (!only || k === only) && (scheme === 'dark' || k === 'figure-text-contrast'));
-    if (!geometry && !classes.length) continue;
+    if (!geometry && !classes.length) return null;
+    const label = `${f} @${width}px ${scheme}`;
+    live.add(label);
+    try {
+    const d = [];
+    let unmeasured = 0, shot = null;
     const page = await browser.newPage({ viewport: { width, height: VIEW_H }, colorScheme: scheme });
     await page.goto('file://' + path.resolve(f)); await page.waitForTimeout(400);
     if (classes.length) { const c = await page.evaluate(contract, { classes, scheme, svgFamily: only === 'text-style-drift' }); d.push(...c.out); unmeasured += c.unmeasured; }
@@ -814,7 +817,7 @@ for (const f of files) for (const width of [1280, 390]) {
         fs.mkdirSync(runDir, { recursive: true });
         const full = path.join(runDir, `${base}-${width}.png`);
         await page.screenshot({ path: full, fullPage: true });
-        written.push(full);
+        const wrote = [full];
         // Viewport-height tiles (a tall page's full-page shot is downscaled past legibility),
         // each tagged with the item ids (data-id) whose box meets it. They go into this run's
         // own directory, so no stale tile of an earlier, taller build can sit among them.
@@ -834,9 +837,7 @@ for (const f of files) for (const width of [1280, 390]) {
           }
           return { H: document.documentElement.scrollHeight, items: [...seen.values()] };
         });
-        if (!manifests.has(f)) manifests.set(f, { page: base, run: runStamp, dir: runDirName(base), viewport_height: VIEW_H, ids: geo.items.map(it => it.id), widths: {}, written: [] });
-        const man = manifests.get(f);
-        man.written.push(path.posix.join(man.dir, path.basename(full)));
+        const dir = runDirName(base);
         // Tiles overlap (stride VIEW_H - 100) so a line cut at one tile's edge is whole in the
         // next; the last tile is pinned to H - VIEW_H so none is a thin sliver. A page no
         // taller than the viewport is one tile of its own height.
@@ -853,19 +854,36 @@ for (const f of files) for (const width of [1280, 390]) {
           // viewport has y = 0 and is clipped to its own height.
           await page.evaluate(y => scrollTo(0, y), y); await page.waitForTimeout(100);
           await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height: h } });
-          written.push(file); man.written.push(path.posix.join(man.dir, path.basename(file)));
-          tiles.push({ file: path.posix.join(man.dir, path.basename(file)), y, height: h,
+          wrote.push(file);
+          tiles.push({ file: path.posix.join(dir, path.basename(file)), y, height: h,
             ids: geo.items.filter(it => it.top < y + h && it.bottom > y).map(it => it.id) });
         }
-        man.widths[width] = { fullpage: path.posix.join(man.dir, path.basename(full)), page_height: geo.H, tiles };
+        shot = { base, dir, wrote, ids: geo.items.map(it => it.id), entry: { fullpage: path.posix.join(dir, path.basename(full)), page_height: geo.H, tiles } };
       }
     }
     await page.close();
+    return { d, unmeasured, shot };
+    } catch (e) { current = label; throw e; }
+    finally { live.delete(label); }
+};
+try {
+for (const f of files) {
+  const views = await Promise.all([1280, 390].flatMap(width => ['dark', 'light'].map(scheme => view(f, width, scheme))));
+  for (const [i, width] of [1280, 390].entries()) {
+  const parts = views.slice(i * 2, i * 2 + 2).filter(Boolean);
+  const d = parts.flatMap(v => v.d);
+  const unmeasured = parts.reduce((n, v) => n + v.unmeasured, 0);
+  for (const { shot } of parts) if (shot) {
+    if (!manifests.has(f)) manifests.set(f, { page: shot.base, run: runStamp, dir: shot.dir, viewport_height: VIEW_H, ids: shot.ids, widths: {}, written: [] });
+    const man = manifests.get(f);
+    for (const w of shot.wrote) { written.push(w); man.written.push(path.posix.join(man.dir, path.basename(w))); }
+    man.widths[width] = shot.entry;
   }
   const kinds = {}; for (const x of d) kinds[x.kind] = (kinds[x.kind] || 0) + 1;
   // unmeasured: svg text over a gradient or pattern, whose contrast is not a number
   console.log(JSON.stringify({ file: path.basename(f), width, kinds, ...(unmeasured ? { unmeasured } : {}), defects: d }));
   report.push({ file: f, width, d });
+  }
 }
 await browser.close();
 } catch (e) {
