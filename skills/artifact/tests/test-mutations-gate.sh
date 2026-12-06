@@ -36,6 +36,8 @@ if mode == "refuse-vague":
     sys.stderr.write("something went wrong\n"); sys.exit(1)
 if mode == "refuse-half":
     open(page, "w").write("<main>half</main>"); sys.stderr.write("%s:6: `item` takes no attr 'name'\n" % spec); sys.exit(1)
+if os.environ.get("FAKE_SEEN"):          # the spec text the build was given
+    open(os.environ["FAKE_SEEN"], "w").write(open(spec).read())
 open(page, "w").write(open(os.environ["FAKE_PAGE"]).read())
 PY
 # --- fake spec_verbs.py: FAKE_VERB accept | refuse | refuse-half-spec
@@ -94,6 +96,13 @@ gate FAKE_BUILD=refuse-half AIDEX_RENDER_PROBE="$TMP/probe-clean.sh" -- --only 1
 { line "mutations: 0/1" && grep -q 'half-written' "$TMP/err"; } && ok "a refusal that leaves a page behind is a FAIL (half-written)" || bad "half page: $(<"$TMP/out") $(head -3 "$TMP/err")"
 gate FAKE_BUILD=accept FAKE_PAGE="$TMP/page-right" AIDEX_RENDER_PROBE="$TMP/probe-clean.sh" -- --only 1 --verbose
 { line "mutations: 0/1" && grep -q 'silently accepted' "$TMP/err"; } && ok "silent acceptance where only a refusal is right is a FAIL" || bad "accept on a refuse case: $(<"$TMP/out")"
+
+# The cases' masthead predates title-work-id: the gate adds the page's stem as the id, so a
+# case is refused for its own mistake, never for a missing work-id.
+gate FAKE_BUILD=accept FAKE_PAGE="$TMP/page-right" FAKE_SEEN="$TMP/seen.spec.md" AIDEX_RENDER_PROBE="$TMP/probe-clean.sh" -- --only 1
+head -1 "$TMP/seen.spec.md" 2>/dev/null | grep -q '^::: masthead {work-id="m1" ' \
+  && ok "the case spec reaches the builder with work-id=\"<page stem>\" on its masthead" \
+  || bad "no stem work-id on the built case spec: $(head -1 "$TMP/seen.spec.md" 2>/dev/null)"
 
 echo "== verbs =="
 V="env FAKE_BUILD=accept FAKE_PAGE=$TMP/page-right AIDEX_RENDER_PROBE=$TMP/probe-clean.sh"

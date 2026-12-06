@@ -460,7 +460,7 @@ PROFILES = ("study",)
 @emitter("masthead")
 def emit_masthead(node, ctx):
     a = _attrs(node, {"title", "eyebrow", "byline", "visual", "lang", "dropped-ids",
-                     "retitled-ids", "profile"},
+                     "retitled-ids", "profile", "work-id"},
                forbid_id=True)
     if "profile" in a and a["profile"].strip() not in PROFILES:
         raise SpecBuildError(
@@ -511,7 +511,15 @@ def emit_masthead(node, ctx):
     out = ['<header class="%s">' % _classes("masthead", node)]
     if a.get("eyebrow"):
         out.append('<p class="eyebrow">%s</p>' % md_body._inline(a["eyebrow"]))
-    out.append("<h1>%s</h1>" % md_body._inline(title))
+    wid = a.get("work-id", "").strip()
+    h1 = md_body._inline(title)
+    # decided on the rendered text, the text the checker reads: `*b*` in a
+    # title that starts with the id renders the id away
+    if wid and not contract_defects.id_leads(
+            wid, htmllib.unescape(re.sub(r"<[^>]+>", "", h1))):
+        # the id is the author's literal string: escaped, never read as markdown
+        h1 = "%s · %s" % (esc(wid), h1)
+    out.append("<h1>%s</h1>" % h1)
     standfirst_taken = False
     for kind, payload in stripped:
         if kind == "block":
@@ -2423,6 +2431,10 @@ def build(spec_text, lang=None, base_dir=".", page=None, warnings=None):
             if node.attrs.get("profile", "").strip():
                 head.append('<meta name="consult-profile" content="%s">'
                             % esc(node.attrs["profile"].strip()))
+            # title-work-id (contract_defects) reads it: the tab names the work.
+            if node.attrs.get("work-id", "").strip():
+                head.append('<meta name="work-id" content="%s">'
+                            % esc(node.attrs["work-id"].strip()))
             visual = node.attrs.get("visual", "").strip()
             if visual:
                 head.append('<meta name="consult-visual" content="%s">'
@@ -2519,13 +2531,21 @@ def build(spec_text, lang=None, base_dir=".", page=None, warnings=None):
     return page
 
 
+def with_work_id(wid, title):
+    """`<id> · <title>` when the masthead names a work id the title does not
+    already start with: the id goes first because tabs truncate."""
+    return ("%s · %s" % (wid, title) if wid and not contract_defects.id_leads(wid, title)
+            else title)
+
+
 def page_title(spec_text):
-    """The title the wrap puts in `<title>`: the masthead's, or "" when there
-    is no masthead to take it from."""
+    """The title the wrap puts in `<title>`: the masthead's, prefixed with its
+    work-id, or "" when there is no masthead to take it from."""
     for node in parse(spec_text):
         if node.block_type == "masthead":
+            wid = node.attrs.get("work-id", "").strip()
             if node.attrs.get("title", "").strip():
-                return node.attrs["title"].strip()
+                return with_work_id(wid, node.attrs["title"].strip())
             # `_segments`, the same walk `emit_masthead` uses, and NOT
             # `_prose_lines`: a masthead may nest an aside, and `_prose_lines`
             # refuses one. This is the CLI's own reader of the masthead body,
@@ -2538,7 +2558,7 @@ def page_title(spec_text):
                     continue
                 for ln, outside in _unfenced(payload):
                     if outside and ln.startswith("# "):
-                        return ln[2:].strip()
+                        return with_work_id(wid, ln[2:].strip())
     return ""
 
 

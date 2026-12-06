@@ -192,18 +192,59 @@ def build_dir(project):
     return tree, reports
 
 
+# The first masthead fence of a spec: its opener, then the rest of its line.
+MASTHEAD_FENCE = re.compile(r"^(\ufeff?:{3,}[ \t]*masthead\b)([^\r\n]*)", re.M)
+
+
+def with_stem_work_id(spec_text, stem):
+    """The spec as a gate builds it. A corpus spec written before title-work-id
+    has no `work-id=` on its masthead and would be refused for that alone, so the
+    first masthead gets `work-id="<stem>"`, the built page's stem; a spec that
+    names its work, or has no masthead, is returned as it is."""
+    m = MASTHEAD_FENCE.search(spec_text)
+    if not m or "work-id=" in m.group(2):
+        return spec_text
+    stem = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", stem)    # as the checker reads the file name
+    rest = m.group(2)
+    brace = rest.find("{")
+    rest = (rest[:brace + 1] + 'work-id="%s" ' % stem + rest[brace + 1:] if brace >= 0
+            else rest.rstrip() + ' {work-id="%s"}' % stem)
+    return spec_text[:m.start(2)] + rest + spec_text[m.end(2):]
+
+
 def build_spec(spec, outdir):
     """(page, None) when spec_build.py lands the page on the current kit, else
-    (None, reason): the builder's first FAIL line, or its first line."""
+    (None, reason): the builder's first FAIL line, or its first line.
+
+    A spec with no work-id is built from a copy that has one (with_stem_work_id),
+    in a temp directory whose other entries link to the spec's own, so a relative
+    `src=` still resolves; the corpus file itself is never written."""
     if not os.path.isfile(spec):
         return None, "no spec"
-    page = os.path.join(outdir, os.path.basename(spec)[:-len(".spec.md")] + ".html")
+    stem = os.path.basename(spec)[:-len(".spec.md")]
+    page = os.path.join(outdir, stem + ".html")
+    with open(spec, encoding="utf-8", errors="surrogateescape", newline="") as fh:
+        text = fh.read()
+    fixed = with_stem_work_id(text, stem)
+    copy_dir = None
+    if fixed != text:
+        copy_dir = tempfile.mkdtemp(prefix="defect-gate-spec-")
+        home = os.path.dirname(os.path.abspath(spec))
+        for entry in os.listdir(home):
+            if entry != os.path.basename(spec):
+                os.symlink(os.path.join(home, entry), os.path.join(copy_dir, entry))
+        spec = os.path.join(copy_dir, os.path.basename(spec))
+        with open(spec, "w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+            fh.write(fixed)
     try:
         r = subprocess.run([sys.executable, SPEC_BUILD, spec, "-o", page],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            text=True, timeout=BUILD_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None, "build refused: timeout"
+    finally:
+        if copy_dir:
+            shutil.rmtree(copy_dir, ignore_errors=True)
     if r.returncode == 0 and os.path.isfile(page):
         return page, None
     lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]

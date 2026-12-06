@@ -2374,10 +2374,10 @@ try:
         fh.write("- language: es-MX\n")
     rspec = os.path.join(rproj, "p.spec.md")
     with open(rspec, "w", encoding="utf-8") as fh:
-        fh.write('::: masthead {eyebrow="P" visual="none: probe"}\n# Regional\n\nX\n:::\n\n'
+        fh.write('::: masthead {eyebrow="P" visual="none: probe" work-id="BL-721"}\n# Regional\n\nX\n:::\n\n'
                  '::: notes {title="Notas"}\n:::\n')
     r = subprocess.run([sys.executable, BUILD, rspec, "-o",
-                        os.path.join(rproj, ".context", "reports", "p.html")],
+                        os.path.join(rproj, ".context", "reports", "bl-721.html")],
                        capture_output=True, text=True)
     check("a profile language es-MX builds without a false 'contradicts' NOTE",
           r.returncode == 0 and "contradicts" not in r.stderr, r.stdout + r.stderr)

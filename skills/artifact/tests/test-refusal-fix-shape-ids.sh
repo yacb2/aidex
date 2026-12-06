@@ -23,11 +23,11 @@ ok()   { printf 'ok   — %s\n' "$*"; }
 D="$TMP/my proj/.context/reports"; mkdir -p "$D"
 
 # newpage <stem>: every case owns a page, ids never leave a baseline.
-newpage() { PAGE="$D/$1.html"; SPEC="$D/$1.spec.md"; STEM="$1"; }
+newpage() { PAGE="$D/$1.html"; SPEC="$D/$1.spec.md"; STEM="$1"; MAST="${MAST_TPL//@STEM@/$1}"; }
 build() { python3 "$BUILD" "$SPEC" -o "$PAGE" > "$TMP/build.out" 2>&1; }
 line_of() { grep -n -m1 -F -- "$1" "$SPEC" | cut -d: -f1; }
 
-MAST='::: masthead {visual="none: short questions, nothing to draw" title="Dos preguntas"}
+MAST_TPL='::: masthead {visual="none: short questions, nothing to draw" title="Dos preguntas" work-id="@STEM@"}
 Una decision y una pregunta.
 :::
 '

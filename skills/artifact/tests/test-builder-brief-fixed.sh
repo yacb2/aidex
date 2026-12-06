@@ -30,7 +30,7 @@ section="$(awk '/^## The builder brief/ { on=1; next } on && /^## / { exit } on'
 [[ -n "$section" ]] || fail "SKILL.md has no '## The builder brief' section"
 form="$(printf '%s\n' "$section" | awk '/^```/ { n++; next } n == 1')"
 [[ -n "$form" ]] || fail "the builder brief section has no fenced form"
-for field in 'Files to read first:' 'Request:' 'Skill directory:' 'Output:' 'Language:' 'Shots:'; do
+for field in 'Files to read first:' 'Request:' 'Skill directory:' 'Work id:' 'Output:' 'Language:' 'Shots:'; do
   printf '%s\n' "$form" | grep >/dev/null -F -- "$field" || fail "the fixed brief form lacks '$field'"
 done
 printf '%s\n' "$form" | grep >/dev/null -i 'deliberately left alone' || fail "the fixed brief form does not ask for what was left alone"

@@ -25,7 +25,7 @@ PAGE="$D/consult.html"; SPEC="$D/consult.spec.md"
 
 spec() {  # $1 = decided verdict for Q1, $2 = for Q2 (empty = open), $3 = extra item
   cat > "$SPEC" <<SP
-::: masthead {visual="none: two short questions, nothing to draw" title="Dos preguntas"}
+::: masthead {visual="none: two short questions, nothing to draw" title="Dos preguntas" work-id="$(basename "$PAGE" .html)"}
 Una decision y una pregunta.
 :::
 
@@ -162,7 +162,8 @@ newpage verb
 spec "" ""; build
 out="$(python3 "$SKILL/scripts/spec_verbs.py" decide "$SPEC" --id Q2 --verdict No --out "$PAGE" 2>&1)"; rc=$?
 [[ "$rc" != "0" ]] && grep -q 'exited 1.*failing check: FAIL \[consult-decided-trace\]' <<<"$out" \
-  && ok "12. spec_verbs decide with no reply names consult-decided-trace in its error" \
+  && grep -q 'output folder' <<<"$out" \
+  && ok "12. spec_verbs decide with no reply names consult-decided-trace in its error, an output-folder cause" \
   || fail "12. rc=$rc out=$out"
 
 # 13. (a) item added AFTER the last reply, then decided: the answered snapshot

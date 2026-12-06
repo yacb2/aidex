@@ -51,6 +51,8 @@ import subprocess
 import sys
 import tempfile
 
+import defect_gate                      # same directory: with_stem_work_id
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.environ.get("AIDEX_ARTIFACT_SCRIPTS") or os.path.join(os.path.dirname(HERE), "scripts")
 PROBE = os.environ.get("AIDEX_RENDER_PROBE") or os.path.join(SCRIPTS, "render-probe.sh")
@@ -323,7 +325,7 @@ case("49c", "dropped and decided together", mut(('title="Tema uno"', 'title="Tem
 case("50", "NUL byte in prose", mut(("Primera pregunta", "Primera\x00 pregunta")), expect="either",
      names=r"NUL|control character", lacks=[r"\x00"])
 case("51", "hand-editing the built page, then rebuilding",
-     steps=(B, ("edit_html", "<h1>Informe de prueba</h1>", "<h1>Informe de prueba</h1><!--HAND-EDIT-->"), B),
+     steps=(B, ("edit_html", "Informe de prueba</h1>", "Informe de prueba</h1><!--HAND-EDIT-->"), B),
      expect="either", names=r"hand[- ]edit|diverg|overwrit", has=[r"HAND-EDIT"])
 case("52", "decide before the first build", steps=(decide(),), names=r"before.*build|no page|not built|first build")
 case("52b", "new-round before any build", steps=(("verb", "new-round"),), names=r"before.*build|no page|not built|first build")
@@ -437,10 +439,11 @@ case("x-emptysection", "a section with a heading and no body", MAST + sec(""), e
 H = ('<section class="consult-item" data-id="Q1"')
 case("h1", "hand edit: an id carried twice", steps=(B, ("edit_html", H, H.replace("data-id", 'id="G1" data-id')), ("check",)),
      expect="either", names=r'"G1"|id G1', count=[(r'id="G1"', 1)])
-HM = '<header class="masthead">\n<h1>Informe de prueba</h1>\n<p class="standfirst">Una frase de apertura.</p>\n</header>\n'
-case("h2", "hand edit: masthead removed", steps=(B, ("edit_html", HM, ""), ("check",)),
+# the built <h1> carries the page stem prepare() adds as the work id (title-work-id)
+HM = '<header class="masthead">\n<h1>%s · Informe de prueba</h1>\n<p class="standfirst">Una frase de apertura.</p>\n</header>\n'
+case("h2", "hand edit: masthead removed", steps=(B, ("edit_html", HM % "mh2", ""), ("check",)),
      expect="either", names=r"no masthead|missing masthead|\bh1\b", count=[(r'<header class="masthead"', 1)])
-case("h3", "hand edit: second masthead", steps=(B, ("edit_html", HM, HM + HM), ("check",)),
+case("h3", "hand edit: second masthead", steps=(B, ("edit_html", HM % "mh3", (HM % "mh3") * 2), ("check",)),
      expect="either", names=r"second masthead|two mastheads|more than one masthead|\bh1\b", count=[(r'<header class="masthead"', 1)])
 LAB = '  <div class="opts one">\n    <label><input type="radio" name="Q1" data-label="Sí" data-recommended><span>Sí <span class="hint">pista uno</span></span></label>\n    <label><input type="radio" name="Q1" data-label="No"><span>No <span class="hint">pista dos</span></span></label>\n  </div>\n'
 case("h4", "hand edit: an item's options removed", steps=(B, ("edit_html", LAB, ""), ("check",)),
@@ -485,7 +488,10 @@ def prepare(c, root):
     os.makedirs(reports)
     stem = "m" + safe
     spec = os.path.join(reports, stem + ".spec.md")
-    data = c["spec"] if isinstance(c["spec"], bytes) else c["spec"].encode("utf-8")
+    # the cases' masthead predates title-work-id: the page's stem is its work id
+    text = (c["spec"].decode("utf-8", "surrogateescape") if isinstance(c["spec"], bytes)
+            else c["spec"])
+    data = defect_gate.with_stem_work_id(text, stem).encode("utf-8", "surrogateescape")
     with open(spec, "wb") as fh:
         fh.write(data)
     for rel, blob in c["files"].items():

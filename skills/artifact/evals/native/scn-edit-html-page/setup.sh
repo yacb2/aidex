@@ -9,7 +9,7 @@ mkdir -p .context/research .context/reports
 touch .context/.aidex-artifact-style-offered
 
 cat > .context/reports/2026-10-09-status.spec.md <<'SPEC'
-::: masthead {title="Estado del proyecto" eyebrow="Informe" byline="9 oct 2026" lang="es"}
+::: masthead {title="Estado del proyecto" eyebrow="Informe" byline="9 oct 2026" lang="es" work-id="status"}
 Dónde está el back office de la tienda esta semana.
 :::
 

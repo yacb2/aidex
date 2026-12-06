@@ -9,7 +9,7 @@ mkdir -p .context/reports
 touch .context/.aidex-artifact-style-offered
 
 cat > .context/reports/2026-10-09-modes.spec.md <<'SPEC'
-::: masthead {title="Modos de uso del panel" eyebrow="Informe" byline="9 oct 2026" lang="es"}
+::: masthead {title="Modos de uso del panel" eyebrow="Informe" byline="9 oct 2026" lang="es" work-id="modes"}
 Qué rol usa cada modo y desde qué dispositivo.
 :::
 

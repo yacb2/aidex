@@ -107,7 +107,8 @@ and pinned figures, go in the content file, or name a file that already holds th
 Files to read first: <content file, absolute path>, then your Step 1 references.
 Request: <one sentence: what the page answers>. Content: <content file, or "inline below">.
 Skill directory: <absolute path of this skill>
-Output: <absolute path of the page's .spec.md>
+Work id: <the exact identifier of the work, as given: the session name, BL id, ticket or review>
+Output: <absolute path of the page's .spec.md, named YYYY-MM-DD-<slug of the work id>[-<topic>].spec.md>
 Language: <the profile's language>
 Shots: <absolute shots directory>
 Return also what you deliberately left alone, one line each.
@@ -161,7 +162,7 @@ The boundary is exact:
 
 The HTML-body route is not removed and no existing page is converted as a side
 effect of touching it. `check-artifact` is the net either way — a page that fails
-it never lands, whichever route wrote it. Its fifteen page-contract classes
+it never lands, whichever route wrote it. Its sixteen page-contract classes
 (`scripts/dash/contract_defects.py`), each with its authoring fix, are tabled in
 `references/route-b.md` § 5 Read what the contract check said.
 

@@ -1,6 +1,6 @@
 ---
 name: artifact-sonnet
-description: Use proactively for any HTML artifact page, new or revised, once its content is decided: a report, a consultation page, a dashboard. The page is written as a page SPEC (a `.spec.md`) and built; the agent never writes raw HTML for a new or revised page. Handoff: ONE page per brief, never two — the fixed brief /aidex:artifact gives (files to read first, request and content file, skill directory, output path, language, shots directory). The main session only opens the page. Not for figures, lookups or implementation.
+description: Use proactively for any HTML artifact page, new or revised, once its content is decided: a report, a consultation page, a dashboard. The page is written as a page SPEC (a `.spec.md`) and built; the agent never writes raw HTML for a new or revised page. Handoff: ONE page per brief, never two — the fixed brief /aidex:artifact gives (files to read first, request and content file, skill directory, work id, output path, language, shots directory). The main session only opens the page. Not for figures, lookups or implementation.
 model: sonnet
 effort: low
 tools: Bash, Read, Write, Edit
@@ -67,7 +67,7 @@ into the spec. A figure that illustrates one decision goes inside that `item`.
 ## Step 2 — write the spec
 
 Write `<name>.spec.md` in the output directory the brief names, beside where `<name>.html`
-will land. Every section, figure and consult item the brief or its content file lists becomes a block. Four
+will land. Every section, figure and consult item the brief or its content file lists becomes a block. Five
 things that cost a rebuild if you get them wrong, all of them spelled out in § Route S:
 
 - `lang="es"` or `lang="en"` goes on the `masthead` — it is the PAGE's language and it
@@ -78,6 +78,12 @@ things that cost a rebuild if you get them wrong, all of them spelled out in § 
   attr — the grammar has no bare flags.
 - Only the masthead, a figure and the ledger may appear before the first `group`. A
   `section` with its own prose up there fails the build.
+- `work-id="<id>"` goes on the `masthead`, copied exactly from the brief's `Work id:`
+  line; the build puts it first in the title and the `<h1>`. Name the spec
+  `YYYY-MM-DD-<slug of the id>[-<topic>].spec.md` (slug: accents folded to ASCII, lower
+  case, every run of other characters one `-`: `revisión 12` -> `revision-12`, `Łódź 3` -> `lodz-3` (ß ł ø æ œ spelled out as ss l o ae oe),
+  `review web-apps#1562` -> `review-web-apps-1562`). A brief with no Work id: build nothing and return
+  `BRIEF INCOMPLETE: no work id`.
 
 **Rules the build or the check refuses, most frequent first (the reference named is where each is written):**
 

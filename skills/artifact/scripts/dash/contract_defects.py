@@ -190,6 +190,23 @@ sample-row-asks-nothing
     open decision goes first), and so does a row still waiting on an item that
     is decided (the wait is out of date). The composer's runtime controls (the ask chips and
     the page-problem button) are not in the source and are not judged here.
+
+title-work-id
+    The page names the work it belongs to, so a tab can be matched to its
+    session. A page carrying `<meta name="work-id" content="<id>">` (the
+    masthead's `work-id=`) fails when its `<title>` does not start with the id
+    (exact, case-sensitive, whitespace collapsed), when its first `<h1>` does
+    not contain it, when the id is empty, or when slug(file stem) does not
+    contain slug(id). The id matches as a whole token: no [A-Za-z0-9] right
+    after it (nor right before it in the `<h1>`), and slug(id) sits between
+    the start or a `-` and the end or a `-`, so BL-9500 is not BL-950; slug = lower case, every run outside [a-z0-9] one `-`, no
+    `-` at either end (`review web-apps#1562` -> `review-web-apps-1562`). A
+    page with no work-id meta fails only when it is spec-built (`spec-built`
+    meta) and its path has a `/.context/reports/` segment; fixtures, boards and
+    HTML-route pages are not judged. The slug is folded to ASCII first
+    (NFKD, combining marks dropped); an id with no ASCII letter or digit
+    fails as such. A leading `YYYY-MM-DD-` of the stem is not matched. The
+    reports segment is read case-insensitively on the real path.
 """
 
 
@@ -1174,6 +1191,78 @@ def check_sample_row_asks_nothing(path, html_text):
     return out
 
 
+# --- 16. title-work-id ------------------------------------------------------------
+
+# Letters NFKD does not split into an ASCII base plus a mark, spelled out.
+ASCII_SPELLED = str.maketrans({"ß": "ss", "ẞ": "ss", "ł": "l", "Ł": "l", "ø": "o",
+                               "Ø": "o", "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe",
+                               "đ": "d", "Đ": "d", "ð": "d", "Ð": "d", "þ": "th",
+                               "Þ": "th", "ı": "i"})
+
+
+def work_slug(s):
+    """Folded to ASCII (NFKD, combining marks dropped: revisión -> revision;
+    ß ł ø æ œ đ þ spelled out: Łódź -> lodz), lower case, every run outside
+    [a-z0-9] one `-`, no `-` at either end."""
+    s = s.translate(ASCII_SPELLED)
+    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def id_leads(wid, text):
+    """`text` starts with `wid` as a whole token: next comes the end or a
+    character outside [A-Za-z0-9], so BL-9500 does not start with BL-950."""
+    return re.match(re.escape(wid) + r"(?![A-Za-z0-9])", text) is not None
+
+
+def _meta(nodes, name):
+    return next((n for n in nodes if n.tag == "meta"
+                 and (n.attrs.get("name") or "").lower() == name), None)
+
+
+def check_title_work_id(path, html_text):
+    import os
+    nodes = list(parse(html_text).root.walk())
+    meta = _meta(nodes, "work-id")
+    if meta is None:
+        # the real path, case-folded: macOS paths are case-insensitive and a
+        # symlink into reports/ lands the page there all the same
+        where = "/" + os.path.realpath(path).replace(os.sep, "/").lower()
+        if _meta(nodes, "spec-built") is None or "/.context/reports/" not in where:
+            return []
+        return [("title-work-id", 1,
+                 "a spec-built page under .context/reports/ names no work: add "
+                 "work-id=\"<the exact id of the work: session name, BL id, ticket "
+                 "or review, as given>\" to the masthead, and name the file "
+                 "YYYY-MM-DD-<slug of the id>[-<topic>].spec.md")]
+    wid = _norm(meta.attrs.get("content") or "")
+    if not wid:
+        return [("title-work-id", meta.line, "<meta name=\"work-id\"> is empty")]
+    if not work_slug(wid):
+        return [("title-work-id", meta.line,
+                 "the work id %r has no ASCII letter or digit to name the file "
+                 "with: add one to the id (a BL id, a ticket)" % wid)]
+    out = []
+    title = next((n for n in nodes if n.tag == "title"), None)
+    if title is None or not id_leads(wid, _norm(title.text())):
+        out.append(("title-work-id", title.line if title else meta.line,
+                    "<title> does not start with the work id %r: browser tabs "
+                    "truncate, so the id goes first (`<id> · <title>`)" % wid))
+    h1 = next((n for n in nodes if n.tag == "h1"), None)
+    if h1 is None or not re.search(r"(?<![A-Za-z0-9])" + re.escape(wid) + r"(?![A-Za-z0-9])",
+                                   _norm(h1.text())):
+        out.append(("title-work-id", h1.line if h1 else meta.line,
+                    "<h1> does not contain the work id %r" % wid))
+    # the date prefix is not part of the name: `#12` is not the month of 2026-12-05
+    stem = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", os.path.splitext(os.path.basename(path))[0])
+    if not re.search(r"(?:^|-)" + re.escape(work_slug(wid)) + r"(?:-|$)", work_slug(stem)):
+        out.append(("title-work-id", meta.line,
+                    "the file name %r does not contain %r, the slug of the work "
+                    "id %r: name it YYYY-MM-DD-%s[-<topic>]"
+                    % (os.path.basename(path), work_slug(wid), wid, work_slug(wid))))
+    return out
+
+
 CHECKS = {
     "decision-item-without-options": check_decision_item_without_options,
     "decision-page-not-interactive": check_decision_page_not_interactive,
@@ -1190,6 +1279,7 @@ CHECKS = {
     "body-language-follows-lang": check_body_language_follows_lang,
     "one-decision-one-control": check_one_decision_one_control,
     "sample-row-asks-nothing": check_sample_row_asks_nothing,
+    "title-work-id": check_title_work_id,
 }
 
 

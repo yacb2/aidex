@@ -24,7 +24,7 @@ mkspec() {
   n=$((n + 1)); D="$TMP/c$n/.context/reports"; mkdir -p "$D"
   SPEC="$D/p.spec.md"; PAGE="$D/p.html"
   {
-    printf '::: masthead {%s}\nUna pregunta.\n:::\n\n' "$1"
+    printf '::: masthead {%s work-id="p"}\nUna pregunta.\n:::\n\n' "$1"
     printf '::: group {#G1 title="Grupo"}\n::: item {#Q1 title="%s"}\n¿Seguimos?\n\n- Sí {recommended}\n- No\n:::\n:::\n\n' "$2"
     [ "${4:-0}" = 1 ] && printf '::: notes {title="Notas generales"}\n:::\n\n'
     printf '%s\n' "$3"

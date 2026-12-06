@@ -131,11 +131,11 @@ really goes (`prose` is markdown outside any fence; `num` is the `|---:|` column
 
 Write the spec next to where the page will live — `<name>.spec.md` beside `<name>.html`.
 That is next to its anchor when it has one (finding it: `route-b.md` § 1 and § 6); with no
-anchor, a throwaway or test page included, `.context/reports/YYYY-MM-DD-<slug>.spec.md` and
-`.html` — never the project root:
+anchor, a throwaway or test page included, `.context/reports/YYYY-MM-DD-<slug>[-<topic>].spec.md`
+and `.html`, `<slug>` the slug of the masthead's `work-id=` — never the project root:
 
 ```
-::: masthead {eyebrow="Ejemplo · spec-first" lang="es" visual="svg"}
+::: masthead {eyebrow="Ejemplo · spec-first" lang="es" visual="svg" work-id="BL-123"}
 # Una página escrita como spec
 
 Todo lo que ves aquí sale de un archivo de texto.
@@ -181,8 +181,8 @@ Dos páginas del corpus, medidas el 24 de septiembre.
 Build it — one command does build, wrap and contract check:
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/spec_build.py" <name>.spec.md \
-  -o <name>.html --check
+python3 "${CLAUDE_SKILL_DIR}/scripts/spec_build.py" 2026-12-05-bl-123-spec-first.spec.md \
+  -o 2026-12-05-bl-123-spec-first.html --check
 ```
 
 Call it by that absolute path from any cwd, and write the command out each time: a

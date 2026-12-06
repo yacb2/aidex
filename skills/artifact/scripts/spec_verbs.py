@@ -1225,7 +1225,7 @@ def _apply_edit(spec_path, transform, out=None, lang=None, needs_page=False,
     # The page is produced HERE and only here, by the same CLI a hand build
     # runs: `build()` for the body, `wrap-report.sh` for the envelope, the kit
     # and the build stamp. No verb writes HTML.
-    rc, findings = _rebuild_capturing_findings(spec_path, out, lang, discard_hand_edit)
+    rc, findings, refused = _rebuild_capturing_findings(spec_path, out, lang, discard_hand_edit)
     if rc != 0:
         rolled = ""
         if new != old:
@@ -1236,12 +1236,28 @@ def _apply_edit(spec_path, transform, out=None, lang=None, needs_page=False,
                 rolled = (" and %s was NOT rolled back (%s): it still holds the "
                           "edit while the page does not — restore it yourself"
                           % (spec_path, werr))
+        # the trial page sat in a temp dir: a path-bound contract class
+        # (title-work-id) refuses only the real one; any other is the folder's.
+        # Each refused class gets its own reason, so a mixed refusal names both.
+        bound = [c for c in refused if c in PATH_BOUND]
+        reasons = []
+        if bound:
+            reasons.append("the page contract refused it for where it sits: %s"
+                           % ", ".join(bound))
+        if not refused or len(bound) < len(refused):
+            reasons.append("the trial build of the same spec passed, so the "
+                           "difference is in the output folder — a baseline, a "
+                           "sibling file")
+        why = "; ".join(reasons)
         raise BuildFailed(
-            "rebuilding %s exited %d (the trial build of the same spec "
-            "passed, so the difference is in the output folder — a baseline, "
-            "a sibling file); the page on disk is the previous one%s%s"
-            % (out, rc, rolled, findings))
+            "rebuilding %s exited %d (%s); the page on disk is the previous one%s%s"
+            % (out, rc, why, rolled, findings))
     return out
+
+
+# Contract classes that judge the page by its path, which the trial build in a
+# temp folder does not share.
+PATH_BOUND = {"title-work-id"}
 
 
 def _rebuild_capturing_findings(spec_path, out, lang, discard_hand_edit=False):
@@ -1277,12 +1293,14 @@ def _rebuild_capturing_findings(spec_path, out, lang, discard_hand_edit=False):
     fails = [l.strip() for l in err.splitlines()
              if "FAIL [consult-decided-trace]" in l
              or "FAIL [consult-spec-items]" in l]
-    return rc, (("; failing check: " + " | ".join(fails)) if fails else "") + raised
+    refused = sorted(set(re.findall(r"FAIL \[([\w-]+)\]", err)))
+    return rc, (("; failing check: " + " | ".join(fails)) if fails else "") + raised, refused
 
 
 class BuildFailed(Exception):
     """The trial build passed and the real rebuild did not — the difference is
-    in the output folder, not in the spec. The spec has been rolled back to the
+    in the output folder (or a contract class bound to the page's path, which
+    the message names), not in the spec. The spec has been rolled back to the
     bytes it had; the page is whatever the wrap left."""
 
 

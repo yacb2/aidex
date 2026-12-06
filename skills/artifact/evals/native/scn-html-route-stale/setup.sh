@@ -9,7 +9,7 @@ mkdir -p .context/reports
 touch .context/.aidex-artifact-style-offered
 
 cat > .context/reports/2026-10-09-sprint.spec.md <<'SPEC'
-::: masthead {title="Estado del sprint" eyebrow="Informe" byline="9 oct 2026" lang="es"}
+::: masthead {title="Estado del sprint" eyebrow="Informe" byline="9 oct 2026" lang="es" work-id="sprint"}
 Cómo va el trabajo del back office de la tienda.
 :::
 

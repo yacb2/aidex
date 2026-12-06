@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-contract-defects.sh — unit cells for scripts/dash/contract_defects.py (the
-# fifteen source classes) and the shape of defect-gate.sh's output.
+# sixteen source classes) and the shape of defect-gate.sh's output.
 #
 # Layer: unit, on source. Each class is decided by the script reading markup, so a
 # mini-page per verdict is the lowest layer that sees the rule; no browser.
@@ -616,6 +616,10 @@ PY
 [[ $rc -eq 0 && -z "$missing" ]] && ok "every kit chrome string is in KIT_STRINGS" \
   || bad "KIT_STRINGS out of lockstep (rc=$rc): $missing"
 
+# title-work-id's own table is test-title-work-id.sh (it needs the builder and the
+# page's path); this page only feeds the wiring and registry cells below.
+page t1-bad es '<meta name="work-id" content="BL-950"><title>Otra cosa</title><h1>Otra cosa</h1>'
+
 echo "== good.html: every class clean on each class's kit-built page =="
 for dir in "$GOOD"/*/; do
   slug="$(basename "$dir")"
@@ -773,6 +777,34 @@ out="$(gate "")"; rc=$?
 echo "-- the corpus line: specs built on the current kit, full by default, source only on request"
 [[ "$(gate "" | tail -1)" == "corpus: 1/1" ]] \
   && ok "a spec that builds clean on every gate is clean by default" || bad "clean spec: $(gate "" | tail -1)"
+# A corpus spec written before title-work-id has no work-id=: the gate builds a copy
+# carrying the built page's stem as the id (the cell above), and never edits the corpus.
+sum0="$(cksum < "$CORP/corpus-specs/cproj__clean.spec.md")"; gate "" >/dev/null
+[[ "$(cksum < "$CORP/corpus-specs/cproj__clean.spec.md")" == "$sum0" ]] && ! grep -q 'work-id' "$CORP/corpus-specs/cproj__clean.spec.md" \
+  && ok "the gate builds a corpus spec with no work-id without writing to the corpus" || bad "the corpus spec was edited"
+wid="$(python3 - "$HERE" 2>&1 <<'PY2'
+import sys
+sys.path.insert(0, sys.argv[1])
+import defect_gate as g
+rows = [   # (spec text, stem, the text the build must get)
+    ('::: masthead {eyebrow="T"}\nX\n:::\n', "p", '::: masthead {work-id="p" eyebrow="T"}\nX\n:::\n'),
+    ('::: masthead {eyebrow="T"}\nX\n:::\n', "2026-12-05-bl-1-x", '::: masthead {work-id="bl-1-x" eyebrow="T"}\nX\n:::\n'),
+    ('::: masthead\nX\n:::\n', "p", '::: masthead {work-id="p"}\nX\n:::\n'),
+    (':::: masthead {lang=en}\r\nX\r\n::::\r\n', "p", ':::: masthead {work-id="p" lang=en}\r\nX\r\n::::\r\n'),
+    ('\ufeff::: masthead {lang=en}\nX\n:::\n', "p", '\ufeff::: masthead {work-id="p" lang=en}\nX\n:::\n'),
+    ('::: masthead {work-id="BL-1"}\nX\n:::\n', "p", '::: masthead {work-id="BL-1"}\nX\n:::\n'),
+    ('## Sin masthead\n\nwork-id="x"\n', "p", '## Sin masthead\n\nwork-id="x"\n'),
+    ('::: masthead {lang=en}\nwork-id="x" en el cuerpo\n:::\n\n::: masthead {lang=en}\n:::\n', "p",
+     '::: masthead {work-id="p" lang=en}\nwork-id="x" en el cuerpo\n:::\n\n::: masthead {lang=en}\n:::\n'),
+]
+for text, stem, want in rows:
+    got = g.with_stem_work_id(text, stem)
+    if got != want:
+        print("%r -> %r, want %r" % (text, got, want))
+PY2
+)"
+[[ -z "$wid" ]] && ok "with_stem_work_id: added to the first masthead only, braces or none, CRLF, BOM and 4-colon fences; an existing work-id and a page with no masthead untouched" \
+  || bad "with_stem_work_id: $wid"
 mkdir -p "$TMP/cproj"; cp "$TMP/c4-ok.html" "$TMP/cproj/clean.html"    # a dirty ORIGINAL at the sampled path
 [[ "$(gate "" | tail -1)" == "corpus: 1/1" ]] \
   && ok "the gate judges the built spec, not the original page" || bad "read the original: $(gate "" | tail -1)"
@@ -839,8 +871,8 @@ cp "$TMP/c4-ok.html" "$REG/copy-control-placement/original.html"     # not red
 cp "$TMP/c4-ok.html" "$REG/no-such-class/original.html"              # no check
 corpus clean refused
 out="$(gate "$REG")"; rc=$?
-# N = 15 source checks + 3 render classes + 1 folder with no check
-want=$'classes: 2/19\nred: 1/19\ngreen: 1/19\ncorpus: 2/3'
+# N = 16 source checks + 3 render classes + 1 folder with no check
+want=$'classes: 2/20\nred: 1/20\ngreen: 1/20\ncorpus: 2/3'
 [[ "$out" == "$want" ]] && ok "N is the union of the source checks, the render classes and the registry folders" \
   || bad "gate output was: $(printf '%q' "$out")"
 [[ $rc -ne 0 ]] && ok "the gate exits non-zero while a count is short" || bad "gate exited 0 on short counts"
@@ -857,7 +889,7 @@ for pair in "decision-item-without-options c1-free" "decision-page-not-interacti
             "lang-follows-profile proj/.context/reports/es" "decided-section-anchor c9-bare" \
             "img-src-portable c10-bad" "unique-dom-ids c11-dup" "group-item-id-collision c12-id" \
             "body-language-follows-lang c13-es-on-en" \
-            "one-decision-one-control o1-dup" "sample-row-asks-nothing s1-noline" \
+            "one-decision-one-control o1-dup" "sample-row-asks-nothing s1-noline" "title-work-id t1-bad" \
             "text-style-drift clean" "figure-text-contrast clean" "svg-label-outside-its-box clean"; do
   set -- $pair; mkdir -p "$FULL/$1"; cp "$TMP/$2.html" "$FULL/$1/original.html"
   cp "$TMP/clean.html" "$FULL/$1/rebuilt.html"
@@ -865,34 +897,34 @@ done
 cp "$TMP/c1-rec.html" "$FULL/decision-item-without-options/original-2.html"
 corpus clean
 out="$(gate "$FULL")"; rc=$?
-[[ "$out" == $'classes: 18/18\nred: 18/18\ngreen: 18/18\ncorpus: 19/19' && $rc -eq 0 ]] \
+[[ "$out" == $'classes: 19/19\nred: 19/19\ngreen: 19/19\ncorpus: 20/20' && $rc -eq 0 ]] \
   && ok "the gate exits 0 when every count is full" || bad "full registry: rc=$rc $(printf '%q' "$out")"
 
 out="$(gate "$FULL" probe-nomarker)"
-[[ "$(sed -n 2p <<<"$out")" == "red: 15/18" ]] \
+[[ "$(sed -n 2p <<<"$out")" == "red: 16/19" ]] \
   && ok "a probe exiting 1 without its CONTRACT line is not red" || bad "no marker: $(printf '%q' "$out")"
 out="$(gate "$FULL" probe-silent0)"
-[[ "$(sed -n 3p <<<"$out")" == "green: 15/18" ]] \
+[[ "$(sed -n 3p <<<"$out")" == "green: 16/19" ]] \
   && ok "a probe exiting 0 without its CONTRACT line is not green" || bad "silent 0: $(printf '%q' "$out")"
 
 cp "$TMP/c4-ok.html" "$FULL/decision-item-without-options/original-2.html"
 out="$(gate "$FULL" | sed -n 2p)"
-[[ "$out" == "red: 17/18" ]] && ok "a class is red only when every original fails" || bad "second original not red: $out"
+[[ "$out" == "red: 18/19" ]] && ok "a class is red only when every original fails" || bad "second original not red: $out"
 cp "$TMP/c1-rec.html" "$FULL/decision-item-without-options/original-2.html"
 
 : > "$FULL/mixed-content-types/rebuilt.html"
 out="$(gate "$FULL" | sed -n 3p)"
-[[ "$out" == "green: 17/18" ]] && ok "a 0-byte rebuilt.html is never green" || bad "empty rebuilt: $out"
+[[ "$out" == "green: 18/19" ]] && ok "a 0-byte rebuilt.html is never green" || bad "empty rebuilt: $out"
 page nomain es '<p>Sin estructura.</p>'
 cp "$TMP/nomain.html" "$FULL/mixed-content-types/rebuilt.html"
 out="$(gate "$FULL" | sed -n 3p)"
-[[ "$out" == "green: 17/18" ]] && ok "a rebuilt.html with no <main> is never green" || bad "no-main rebuilt: $out"
+[[ "$out" == "green: 18/19" ]] && ok "a rebuilt.html with no <main> is never green" || bad "no-main rebuilt: $out"
 cp "$TMP/clean.html" "$FULL/mixed-content-types/rebuilt.html"
 
 rm -rf "$FULL/ui-string-language"
 out="$(gate "$FULL")"; rc=$?
-[[ "$(printf '%s\n' "$out" | sed -n 1p)" == "classes: 17/18" && $rc -ne 0 ]] \
-  && ok "a registry missing a class reads 17/18 and fails" || bad "missing class: rc=$rc $(printf '%q' "$out")"
+[[ "$(printf '%s\n' "$out" | sed -n 1p)" == "classes: 18/19" && $rc -ne 0 ]] \
+  && ok "a registry missing a class reads 18/19 and fails" || bad "missing class: rc=$rc $(printf '%q' "$out")"
 
 echo "== SENTENCE stays linear on comma-dense text =="
 # A comma was both separator and token character in SENTENCE, so a run of commas

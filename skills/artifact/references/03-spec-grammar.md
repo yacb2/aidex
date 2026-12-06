@@ -264,6 +264,7 @@ A `masthead` may declare `lang="es"` or `lang="en"`: the page's language. It bec
 other language fails `check_artifact`'s `lang` rule (BL-279).
 
 - A second `masthead` is refused ("second masthead"): a page has exactly one.
+- `work-id="<id>"` names the work the page belongs to (a session name, `BL-nnn`, a ticket, a review), exact. It builds `<meta name="work-id">` and, unless the title already starts with the id as a whole token, `<id> · <title>` in both `<title>` and the `<h1>` (the id first: tabs truncate). `title-work-id` fails a page whose `<title>`, `<h1>` or file name drops it, and a spec-built page under `.context/reports/` with none (`route-b.md` § 5).
 - A page built from a spec with a `masthead` carries `<meta name="spec-built">`, and check-artifact fails it if a hand edit leaves zero or two mastheads. No `masthead` (a fragment, or `--title`), no stamp. An answerable spec with neither is refused ("no document title").
 - A `lang=` that contradicts the body is refused as a mixed-language page: 3 or more stopwords of the other language and at least 3 times the declared language's, counted over rendered prose only (code, attribute keys, URLs and data blocks are left out).
 

@@ -22,7 +22,7 @@ D="$TMP/proj/.context/reports"; mkdir -p "$D"
 # Q1 verdict in $1 (empty = open). Q2 stays open.
 spec() {
   cat > "$SPEC" <<SP
-::: masthead {visual="none: two short questions, nothing to draw" title="Dos preguntas"}
+::: masthead {visual="none: two short questions, nothing to draw" title="Dos preguntas" work-id="$(basename "$PAGE" .html)"}
 Una decision y una pregunta.
 :::
 
