@@ -308,7 +308,7 @@ Body, forms and refusals: `06-block-bodies.md` § The `chart` body.
 The contract, the anchor, the sibling path, the publish policy and the consultation rules
 of `consultation.md` § 8 are unchanged: `wrap-report.sh` wraps the page (`spec_build.py` calls it over
 stdin), the check is the gate, and the reply states the absolute path. A page that passes
-the build goes through § The quality loop below before it is opened or handed over.
+the build goes through § The quality loop below: it is opened as soon as its probe is clean, and graded after the open, before it is handed over.
 
 ---
 
@@ -323,6 +323,7 @@ script's output with no request to answer):
 |---|---|---|
 | 1. Build and contract | `spec_build.py <n>.spec.md -o <n>.html --check` (S) or `wrap-report.sh --out <n>.html` (B) | the check is OK |
 | 2. Render probe | `bash "${CLAUDE_PLUGIN_ROOT}/skills/artifact/scripts/render-probe.sh" --shots "${TMPDIR:-/tmp}/aidex-shots/<n>" <n>.html` | exit 0 |
+| 2b. Open | `bash "${CLAUDE_PLUGIN_ROOT}/skills/artifact/scripts/open-page.sh" <n>.html`, before the grader (BL-958) | the page is open |
 | 3. Grade | the `artifact-grader` agent (`aidex:artifact-grader` from the plugin) | `SCORE` 9 or more |
 
 `render-probe.mjs` is the headless-browser engine `render-probe.sh` runs (internal; call the `.sh`).

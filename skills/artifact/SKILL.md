@@ -190,6 +190,10 @@ on the HTML route) has passed `check-artifact`:
    install command it gave, and hand nothing over as checked. Never skip the probe.
    A delegate's probe counts as this step when its hand-back carries the manifest path and `render-probe: clean`, and the manifest is newer than the page (the probe writes it last; the `.html` mtime is the last build): read the manifest once and hand its `run` stamp and `written` list to step 2. A missing part, a defect line, or a manifest older than the `.html`: run the probe here.
    Requires `node` and Playwright with Chromium: `npm i -g playwright && npx playwright install chromium` (or point `AIDEX_PLAYWRIGHT_DIR` at an existing install).
+   **Then open the page, before the grader:** as soon as the build passed `check-artifact` and the probe is clean (yours, or the delegate's under the rule above), run
+   `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` (it opens the page once; a second call in the same turn is refused), and say in one line that the review
+   continues and, when a fix lands, they should reload. Every page is opened here, whatever its grade will be (BL-958, owner 2026-12-05: the grade and its fix
+   rounds no longer sit between the build and the open). An exit 3 or 4 probe still opens it here, as unchecked.
 2. The grader launches only after the builder's hand-back, never while a fix round is still building or re-probing: a re-probe writes a new run, and the grade would then describe a page that is no longer the latest build. Launch the `artifact-grader` agent (`subagent_type: aidex:artifact-grader`) with the request, the absolute path of the manifest
    (`<name>-shots.json`, which lists the viewport-height tiles and the item ids each
    holds) instead of the two full-page shots, the files written this run (the probe's
@@ -203,9 +207,8 @@ on the HTML route) has passed `check-artifact`:
    as a round. If the third round is INVALID, hand over saying no valid grade was obtained,
    and why.
 3. Score 9 or more: hand over. Under 9: fix the defects its FIXES list names, then run
-   the loop again — **at most 3 rounds**. After round 1, if line 7 is met, open the page for the
-   owner with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` (it opens the page once; a second call in the same turn is refused) and say in one line that fixes continue and they should reload; the remaining
-   rounds run after the open, and each later round the owner's reply starts re-runs `open-page.sh`, which reloads the same tab instead of adding one. If line 7 is not met, fix first. Still under 9 after the third: hand over with
+   the loop again — **at most 3 rounds**. The page is already open (step 1): the rounds run after the open, so when the first fix lands say in one line that fixes continue and they should reload;
+   each later round the owner's reply starts re-runs `open-page.sh`, which reloads the same tab instead of adding one. Still under 9 after the third: hand over with
    the grader's remaining deductions stated in the reply, never silently.
 
 `model-policy: per-stage`: the grader pins its own model (`agents/artifact-grader.md`,
