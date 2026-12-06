@@ -120,12 +120,15 @@ line, it is stale: `TaskStop` and relaunch.
   for measurable appearance, `aidex:verify-browser-opus` for judgment-only appearance. The
   diff reviewer reads predicates and cannot see UI behaviour.
 - **Log each review in the review ledger, when the install keeps one** (its path is in the
-  install's own delegation rule), once its diff is committed and again after any amend: one
-  line, tab-separated, six fields:
+  install's own delegation rule), once its diff is committed and again after any amend, with
+  `${CLAUDE_PLUGIN_ROOT}/skills/delegation-detail/scripts/log-review.py --ledger <path> --author <id> --verdict defect|clean --note '<phrase>'
+  [--type <failure type>] --sha <short sha>|-` (it refuses an
+  illegal value and appends nothing, so never write the line by hand). It writes one line,
+  tab-separated, six fields:
   1. the date;
   2. the AUTHOR agentId, the delegate whose diff was reviewed, never the reviewer; for a
      Workflow unit, `<runId>/<authorLabel>` verbatim from the script's result, never an
-     invented label;
+     invented label; `main` when the main session wrote the diff itself;
   3. `defect` or `clean`;
   4. one phrase;
   5. the failure type: `missed-edge-case`, `wrong-reading`, `vacuous-test` or `other`;
