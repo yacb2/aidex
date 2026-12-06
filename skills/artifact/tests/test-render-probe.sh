@@ -371,6 +371,18 @@ out="$(bash "$PROBE" "$TMP/narrow-crash.html" 2>&1)"; rc=$?
 [[ $rc -eq 4 ]] && grep -q '^{"file":"narrow-crash.html","width":1280,' <<<"$out" \
   && grep -q '^render-probe: CRASH on [^ ]*narrow-crash.html @390px: ' <<<"$out" \
   && ok "a crash at 390 still prints the 1280 line first, then 'CRASH on narrow-crash.html @390px:'" || bad "narrow crash (rc $rc): $out"
+# Both views of a width crash, light sooner: the dark view's error names the crash, as in the
+# sequential probe (LOOP-016 review round 2: Promise.all reported whichever failed first).
+cat > "$TMP/scheme3.html" <<'HTML'
+<!doctype html><title>x</title><p>x</p><svg width="100" height="40"><rect width="100" height="40" fill="#fff"/><text x="10" y="20">a</text></svg>
+<script>
+if (matchMedia("(prefers-color-scheme: light)").matches) window.getComputedStyle = () => { throw new Error("light early") };
+else window.getComputedStyle = function () { const t = Date.now(); while (Date.now() - t < 1500); throw new Error("dark late"); };
+</script>
+HTML
+out="$(bash "$PROBE" "$TMP/scheme3.html" 2>&1)"; rc=$?
+[[ $rc -eq 4 ]] && grep >/dev/null '^render-probe: CRASH on [^ ]*scheme3.html @1280px: page.evaluate: Error: dark late' <<<"$out" \
+  && ok "both schemes crash: the dark view's error is the one reported" || bad "scheme crash order (rc $rc): $out"
 # A page whose script never yields blocks page.evaluate forever. Without a deadline
 # of its own the probe hung with a renderer at 100% CPU, and an orphaned probe (its
 # caller killed) never ended. Polled here, never waited on unbounded.

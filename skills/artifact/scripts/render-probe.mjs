@@ -869,7 +869,9 @@ for (const f of files) {
   const started = [1280, 390].map(width => ['dark', 'light'].map(scheme => { const p = view(f, width, scheme); p.catch(() => {}); return p; }));
   for (const [i, width] of [1280, 390].entries()) {
   current = `${f} @${width}px`;
-  const parts = (await Promise.all(started[i])).filter(Boolean);
+  // dark before light, as the sequential probe: dark's rejection wins and names the crash
+  const done = []; for (const p of started[i]) done.push(await p);
+  const parts = done.filter(Boolean);
   const d = parts.flatMap(v => v.d);
   const unmeasured = parts.reduce((n, v) => n + v.unmeasured, 0);
   for (const { shot } of parts) if (shot) {
