@@ -101,20 +101,25 @@ more. The agent file already says what it reads, how it builds and probes and wh
 returns; a longer brief repeats it and costs the main session its slowest turns (LOOP-014:
 20-47 s of brief writing before the launch). The content is the only part you write: a
 consultation's situation leads, options and decided items, or a report's sections, numbers
-and pinned figures, go in the content file, or name a file that already holds them.
+and pinned figures, go inline under the form, or name a file that already holds them.
 
 ```
-Files to read first: <content file, absolute path>, then your Step 1 references.
-Request: <one sentence: what the page answers>. Content: <content file, or "inline below">.
+Files to read first: your Step 1 references (and <a file that already holds the content>, if one does).
+Request: <one sentence: what the page answers>. Content: inline below (or <that file>).
 Skill directory: <absolute path of this skill>
 Work id: <the exact identifier of the work, as given: the session name, BL id, ticket or review>
 Output: <absolute path of the page's .spec.md, named YYYY-MM-DD-<slug of the work id>[-<topic>].spec.md>
-Language: <the profile's language>
+Language: <the profile's language, if you already know it; else "profile">
 Shots: <absolute shots directory>
 Return also what you deliberately left alone, one line each.
+<the content>
 ```
 
-Write the form to a file and launch the agent with that path: its first and last lines are the two sections a delegation rule asks every brief to carry.
+Launch the agent in ONE tool call with the form and the content inline in its prompt: no
+brief file, no content file, no lookup of the profile first. Every main-session turn before
+the launch re-reads the whole session (LOOP-016 real baseline: 4-6 turns, median 78 s, from
+the skill load to the launch, for a language lookup, a content file and a brief file). The
+form's first and last lines are the two sections a delegation rule asks every brief to carry.
 
 ## Spec-first
 

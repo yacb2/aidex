@@ -35,6 +35,12 @@ for field in 'Files to read first:' 'Request:' 'Skill directory:' 'Work id:' 'Ou
 done
 printf '%s\n' "$form" | grep >/dev/null -i 'deliberately left alone' || fail "the fixed brief form does not ask for what was left alone"
 
+# 1b. LOOP-016: the launch is one tool call with the form and content inline; a brief file, a
+# content file and a profile lookup were 4-6 main-session turns (median 78 s) before the launch.
+flat="$(printf '%s\n' "$section" | tr '\n' ' ' | tr -s ' ')"
+printf '%s\n' "$flat" | grep >/dev/null -F 'ONE tool call' || fail "the builder brief section does not ask for one launch call with the brief inline"
+printf '%s\n' "$flat" | grep >/dev/null -F 'Write the form to a file' && fail "the builder brief section still asks for a brief file"
+
 # 2. The agent's handoff line names the fixed brief, not the long shape.
 desc="$(grep -m1 '^description:' "$AGENT")"
 printf '%s\n' "$desc" | grep >/dev/null 'fixed brief' || fail "agent description does not name the fixed brief"

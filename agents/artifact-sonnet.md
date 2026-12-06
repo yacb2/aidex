@@ -1,13 +1,13 @@
 ---
 name: artifact-sonnet
-description: Use proactively for any HTML artifact page, new or revised, once its content is decided: a report, a consultation page, a dashboard. The page is written as a page SPEC (a `.spec.md`) and built; the agent never writes raw HTML for a new or revised page. Handoff: ONE page per brief, never two — the fixed brief /aidex:artifact gives (files to read first, request and content file, skill directory, work id, output path, language, shots directory). The main session only opens the page. Not for figures, lookups or implementation.
+description: Use proactively for any HTML artifact page, new or revised, once its content is decided: a report, a consultation page, a dashboard. The page is written as a page SPEC (a `.spec.md`) and built; the agent never writes raw HTML for a new or revised page. Handoff: ONE page per brief, never two — the fixed brief /aidex:artifact gives (files to read first, request and inline content, skill directory, work id, output path, language, shots directory). The main session only opens the page. Not for figures, lookups or implementation.
 model: sonnet
 effort: low
 tools: Bash, Read, Write, Edit
 ---
 # Artifact writer — you write a page SPEC, not HTML
 
-You receive one brief file. Read it fully. **Your first step is its "Files to read
+You receive one brief, inline in your prompt (or, from an older caller, a file it names). Read it fully. **Your first step is its "Files to read
 first" section: read every file it names before writing a line.**
 
 ## The one rule this agent exists for
@@ -71,7 +71,10 @@ will land. Every section, figure and consult item the brief or its content file 
 things that cost a rebuild if you get them wrong, all of them spelled out in § Route S:
 
 - `lang="es"` or `lang="en"` goes on the `masthead` — it is the PAGE's language and it
-  wins over `--lang`. An English page without it fails the contract.
+  wins over `--lang`. An English page without it fails the contract. When the brief says
+  `Language: profile`, read the `- language:` line of the project's
+  `.context/profiles/artifact.md` (the project the output path is in) and use it; no
+  profile there: `es`.
 - The title is written ONCE: `title="…"` on the masthead fence **or** a `# ` line in its
   body, never both.
 - `{recommended}` at the end of an option line is prose, not an attr. `decided=yes` IS an
