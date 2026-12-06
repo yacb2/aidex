@@ -82,7 +82,7 @@ things that cost a rebuild if you get them wrong, all of them spelled out in § 
   line; the build puts it first in the title and the `<h1>`. Name the spec
   `YYYY-MM-DD-<slug of the id>[-<topic>].spec.md` (slug: accents folded to ASCII, lower
   case, every run of other characters one `-`: `revisión 12` -> `revision-12`, `Łódź 3` -> `lodz-3` (ß ł ø æ œ spelled out as ss l o ae oe),
-  `review web-apps#1562` -> `review-web-apps-1562`). A brief with no Work id: build nothing and return
+  `review demo-app#1562` -> `review-demo-app-1562`). A brief with no Work id: build nothing and return
   `BRIEF INCOMPLETE: no work id`.
 
 **Rules the build or the check refuses, most frequent first (the reference named is where each is written):**

@@ -200,7 +200,7 @@ title-work-id
     contain slug(id). The id matches as a whole token: no [A-Za-z0-9] right
     after it (nor right before it in the `<h1>`), and slug(id) sits between
     the start or a `-` and the end or a `-`, so BL-9500 is not BL-950; slug = lower case, every run outside [a-z0-9] one `-`, no
-    `-` at either end (`review web-apps#1562` -> `review-web-apps-1562`). A
+    `-` at either end (`review demo-app#1562` -> `review-demo-app-1562`). A
     page with no work-id meta fails only when it is spec-built (`spec-built`
     meta) and its path has a `/.context/reports/` segment; fixtures, boards and
     HTML-route pages are not judged. The slug is folded to ASCII first

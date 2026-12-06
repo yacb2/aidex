@@ -58,10 +58,10 @@ python3 "$BUILD" "$TMP/b.spec.md" -o "$B" >"$TMP/b.out" 2>&1; rc=$?
   && ok "a title that already starts with the id is not prefixed twice" \
   || bad "double prefix or refusal (rc=$rc): $(grep -o '<title>[^<]*\|<h1>[^<]*' "$B" 2>/dev/null) $(cat "$TMP/b.out")"
 
-spec "$TMP/c.spec.md" 'work-id="review web-apps#1562"' "Revisión"
-C="$R/2026-12-05-review-web-apps-1562.html"
+spec "$TMP/c.spec.md" 'work-id="review demo-app#1562"' "Revisión"
+C="$R/2026-12-05-review-demo-app-1562.html"
 python3 "$BUILD" "$TMP/c.spec.md" -o "$C" >"$TMP/c.out" 2>&1; rc=$?
-[[ $rc -eq 0 ]] && grep -q '<title>review web-apps#1562 · Revisión</title>' "$C" \
+[[ $rc -eq 0 ]] && grep -q '<title>review demo-app#1562 · Revisión</title>' "$C" \
   && ok "an id with a space and a # builds, its slug in the file name passes" \
   || bad "the review id (rc=$rc): $(grep -o '<title>[^<]*' "$C" 2>/dev/null) $(cat "$TMP/c.out")"
 
