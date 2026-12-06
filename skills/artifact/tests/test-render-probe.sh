@@ -361,6 +361,16 @@ printf '<!doctype html><title>x</title><p>x</p><script>window.getComputedStyle =
 out="$(bash "$PROBE" "$TMP/crash.html" 2>&1)"; rc=$?
 [[ $rc -eq 4 ]] && ok "a crash while measuring exits 4" || bad "crash exit $rc, expected 4: $out"
 grep -q 'CRASH' <<<"$out" && ok "a crash says CRASH" || bad "no CRASH message in: $out"
+# The views of a page run concurrently, but a crash is reported as the sequential probe did:
+# the first failing width in 1280-then-390 order, named by file and width only, never by scheme.
+grep -q '^render-probe: CRASH on [^ ]*crash.html @1280px: ' <<<"$out" \
+  && ok "a crash names the first width, 'crash.html @1280px', whatever the race" || bad "crash label: $out"
+# Only the 390 view throws: the 1280 line the sequential probe printed first must still appear.
+printf '<!doctype html><title>x</title><p>hello</p><script>if (innerWidth < 500) window.getComputedStyle = null</script>' > "$TMP/narrow-crash.html"
+out="$(bash "$PROBE" "$TMP/narrow-crash.html" 2>&1)"; rc=$?
+[[ $rc -eq 4 ]] && grep -q '^{"file":"narrow-crash.html","width":1280,' <<<"$out" \
+  && grep -q '^render-probe: CRASH on [^ ]*narrow-crash.html @390px: ' <<<"$out" \
+  && ok "a crash at 390 still prints the 1280 line first, then 'CRASH on narrow-crash.html @390px:'" || bad "narrow crash (rc $rc): $out"
 # A page whose script never yields blocks page.evaluate forever. Without a deadline
 # of its own the probe hung with a renderer at 100% CPU, and an orphaned probe (its
 # caller killed) never ended. Polled here, never waited on unbounded.
@@ -377,7 +387,7 @@ if kill -0 "$ppid" 2>/dev/null; then
 else
   wait "$ppid"; rc=$?
   [[ $rc -eq 4 ]] && ok "a page that never yields ends at the deadline with exit 4" || bad "hang exit $rc, expected 4: $(cat "$TMP/hang.out")"
-  grep -q 'CRASH.*deadline' "$TMP/hang.out" && ok "the deadline says CRASH and names it" || bad "no deadline CRASH in: $(cat "$TMP/hang.out")"
+  grep -q '^render-probe: CRASH on .*hang.html @1280px: no verdict before the 5 s deadline' "$TMP/hang.out" && ok "the deadline says CRASH and names one view, 'hang.html @1280px'" || bad "no deadline CRASH in: $(cat "$TMP/hang.out")"
   sleep 1; left=0; for k in $kids; do kill -0 "$k" 2>/dev/null && left=$((left + 1)); done
   [[ $left -eq 0 ]] && ok "no browser process outlives the deadline" || bad "$left browser process(es) outlived the probe"
 fi

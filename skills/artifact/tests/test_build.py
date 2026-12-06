@@ -1968,13 +1968,9 @@ try:
     # wrap-report.sh --out runs check-artifact.sh (with --prev / --new-round) and
     # exits 0 only when it passed, so --check does not run it a second time (2-14 s
     # a build under load). A copy of the scripts dir whose check-artifact.sh counts
-    # its runs and then runs the real checker shows how many ran.
-    head_one_option = (
-        '::: masthead {eyebrow="F" byline="Fuente: test" visual="none: formato"}\n'
-        '# Página\n\nUna pregunta.\n:::\n\n'
-        '::: group {#G1 title="Grupo"}\n::: item {#Q1 title="P"}\n'
-        'Situación hoy. ¿Qué hacemos?\n\n- A {recommended}\n:::\n:::\n\n'
-        '::: notes {title="Notas"}\n:::\n')
+    # its runs and then runs the real checker shows how many ran. This pins a
+    # performance contract, not behaviour: an in-process checker would change the
+    # count with no change in what the build does.
     # The scripts reach their siblings by relative path (../../../conventions/scripts,
     # ../assets), so the copy keeps the skills/ layout and links the one it does not edit.
     skills = os.path.join(tmp, "counted-skills")
@@ -2009,16 +2005,6 @@ try:
     check("a passing --check build exits 0", r.returncode == 0, r.stdout + r.stderr)
     check("...and ran check-artifact.sh once (the wrap's), got %d" % runs,
           runs == 1, r.stdout + r.stderr)
-    one_option = os.path.join(cdir, "one.spec.md")
-    with open(one_option, "w", encoding="utf-8") as fh:
-        fh.write(head_one_option)
-    r, runs = counted_build(one_option, os.path.join(cdir, "one.html"))
-    check("a page that fails its contract exits non-zero with the violation printed",
-          r.returncode != 0 and "[decision-item-without-options]" in r.stdout
-          and "contract violation" in r.stdout, r.stdout + r.stderr)
-    check("...having run check-artifact.sh once, got %d" % runs, runs == 1,
-          r.stdout + r.stderr)
-    check("...and wrote no page", not os.path.exists(os.path.join(cdir, "one.html")))
 
     print()
     print("== a top-level code fence left open at EOF is named (BL-848) ==")

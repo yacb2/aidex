@@ -593,7 +593,7 @@ catch (e) {
 // Chromium needs no kill of its own: it exits when this process's pipe to it closes.
 const deadline = (Number(process.env.AIDEX_PROBE_DEADLINE) || 60) * files.length;
 setTimeout(() => {
-  console.error(`render-probe: CRASH on ${live.size ? [...live].join(', ') : current}: no verdict before the ${deadline} s deadline`);
+  console.error(`render-probe: CRASH on ${current}: no verdict before the ${deadline} s deadline`);
   process.exit(4);
 }, deadline * 1000).unref();
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -609,7 +609,6 @@ const VIEW_H = 900;
 const manifests = new Map();
 const written = [];
 let current = '';
-const live = new Set();   // views in flight (they run concurrently), named by the deadline message
 const brief = (x, n = 60) => String(x).replace(/\s+/g, ' ').trim().slice(0, n);
 
 // --- --invariants: the rendered-DOM invariants (tests/invariants/catalog.md) ---------------
@@ -791,9 +790,6 @@ const view = async (f, width, scheme) => {
     const geometry = !only && scheme === 'dark';
     const classes = CONTRACT.filter(k => (!only || k === only) && (scheme === 'dark' || k === 'figure-text-contrast'));
     if (!geometry && !classes.length) return null;
-    const label = `${f} @${width}px ${scheme}`;
-    live.add(label);
-    try {
     const d = [];
     let unmeasured = 0, shot = null;
     const page = await browser.newPage({ viewport: { width, height: VIEW_H }, colorScheme: scheme });
@@ -863,14 +859,17 @@ const view = async (f, width, scheme) => {
     }
     await page.close();
     return { d, unmeasured, shot };
-    } catch (e) { current = label; throw e; }
-    finally { live.delete(label); }
 };
 try {
 for (const f of files) {
-  const views = await Promise.all([1280, 390].flatMap(width => ['dark', 'light'].map(scheme => view(f, width, scheme))));
+  // All four views start now; each is awaited below in the fixed order, so a crash or a
+  // deadline names the first unfinished width in that order ('<f> @1280px'), never a scheme, and
+  // the lines of the widths before it are already printed. The no-op catch keeps a rejection of
+  // a view not yet awaited from reaching unhandledRejection.
+  const started = [1280, 390].map(width => ['dark', 'light'].map(scheme => { const p = view(f, width, scheme); p.catch(() => {}); return p; }));
   for (const [i, width] of [1280, 390].entries()) {
-  const parts = views.slice(i * 2, i * 2 + 2).filter(Boolean);
+  current = `${f} @${width}px`;
+  const parts = (await Promise.all(started[i])).filter(Boolean);
   const d = parts.flatMap(v => v.d);
   const unmeasured = parts.reduce((n, v) => n + v.unmeasured, 0);
   for (const { shot } of parts) if (shot) {
