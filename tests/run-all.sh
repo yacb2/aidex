@@ -146,52 +146,67 @@ SERIAL_LANE=(
   tests/test-worktree-suite-parity.sh                # git worktree add/prune on this repo
 )
 JOBS="${AIDEX_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)}"
-RESULTS="$(mktemp -d)"
-trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME" "$RESULTS"' EXIT
+POOLS="$(mktemp -d)"
+trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME" "$POOLS"' EXIT
 
-# run_one <index>... — run each test by its index in $TESTS, in turn. The log is written
-# first and the exit code last (renamed into place), so a reader that sees <i>.rc knows
-# <i>.log is complete.
+# run_one <index>... — run each test of $TESTS_LIST by its index, from $RUN_ROOT, in turn.
+# The log is written first and the exit code last (renamed into place), so a reader that
+# sees <i>.rc knows <i>.log is complete.
 run_one() {
   local i t
   for i in "$@"; do
     t="$(sed -n "$((i + 1))p" <<<"$TESTS_LIST")"
     # Python tests import sibling modules by relative name, so run them from their own dir.
     case "$t" in
-      *.py) ( cd "$(dirname "$t")" && python3 "$(basename "$t")" ) >"$RESULTS/$i.log" 2>&1 ;;
-      *)    bash "$t" >"$RESULTS/$i.log" 2>&1 ;;
+      *.py) ( cd "$RUN_ROOT/$(dirname "$t")" && python3 "$(basename "$t")" ) >"$RESULTS/$i.log" 2>&1 ;;
+      *)    ( cd "$RUN_ROOT" && bash "$t" ) >"$RESULTS/$i.log" 2>&1 ;;
     esac
     echo $? > "$RESULTS/$i.rc.tmp" && mv "$RESULTS/$i.rc.tmp" "$RESULTS/$i.rc"
   done
 }
-serial_idx=(); pool_idx=()
-for i in "${!TESTS[@]}"; do
-  lane=pool
-  for s in "${SERIAL_LANE[@]}"; do [[ "${TESTS[$i]}" == "$s" ]] && lane=serial; done
-  if [[ $lane == serial ]]; then serial_idx+=("$i"); else pool_idx+=("$i"); fi
-done
-# Arrays do not cross `export`, so the list travels as one newline-joined string.
-export RESULTS TESTS_LIST="$(printf '%s\n' "${TESTS[@]}")"
 export -f run_one
-# One input line per job: the serial lane is a single line, so one worker runs it in turn.
-{
-  [[ ${#serial_idx[@]} -gt 0 ]] && echo "${serial_idx[*]}"
-  [[ ${#pool_idx[@]} -gt 0 ]] && printf '%s\n' "${pool_idx[@]}"
-} | xargs -P "$JOBS" -L 1 bash -c 'run_one "$@"' _ &
-POOL_PID=$!
 
-for i in "${!TESTS[@]}"; do
-  t="${TESTS[$i]}"
-  while [[ ! -f "$RESULTS/$i.rc" ]]; do
+# start_pool <root> <results-dir> <test>... — queue every test in the background, run from
+# <root>; sets RESULTS and POOL_PID for await. One input line per job: the serial lane is a
+# single line, so one worker runs it in turn.
+start_pool() {
+  local root="$1" i s lane serial_idx=() pool_idx=()
+  RESULTS="$2"; shift 2
+  local list=("$@")
+  mkdir -p "$RESULTS"
+  for i in "${!list[@]}"; do
+    lane=pool
+    for s in "${SERIAL_LANE[@]}"; do [[ "${list[$i]}" == "$s" ]] && lane=serial; done
+    if [[ $lane == serial ]]; then serial_idx+=("$i"); else pool_idx+=("$i"); fi
+  done
+  # Arrays do not cross the environment, so the list travels as one newline-joined string.
+  {
+    [[ ${#serial_idx[@]} -gt 0 ]] && echo "${serial_idx[*]}"
+    [[ ${#pool_idx[@]} -gt 0 ]] && printf '%s\n' "${pool_idx[@]}"
+  } | RUN_ROOT="$root" RESULTS="$RESULTS" TESTS_LIST="$(printf '%s\n' "${list[@]}")" \
+        xargs -P "$JOBS" -L 1 bash -c 'run_one "$@"' _ &
+  POOL_PID=$!
+}
+
+# await <index> — block until that test of the current pool has reported; sets rc and
+# copies its log to $LOG.
+await() {
+  while [[ ! -f "$RESULTS/$1.rc" ]]; do
     # A pool that died leaves no exit code behind; waiting on it would hang the gate.
-    if ! kill -0 "$POOL_PID" 2>/dev/null && [[ ! -f "$RESULTS/$i.rc" ]]; then
-      echo 'pool exited before this test reported' > "$RESULTS/$i.log"; echo 125 > "$RESULTS/$i.rc"
+    if ! kill -0 "$POOL_PID" 2>/dev/null && [[ ! -f "$RESULTS/$1.rc" ]]; then
+      echo 'pool exited before this test reported' > "$RESULTS/$1.log"; echo 125 > "$RESULTS/$1.rc"
       break
     fi
     sleep 0.1
   done
-  rc="$(cat "$RESULTS/$i.rc")"
-  cp "$RESULTS/$i.log" "$LOG"
+  rc="$(cat "$RESULTS/$1.rc")"
+  cp "$RESULTS/$1.log" "$LOG"
+}
+
+start_pool "$REPO_ROOT" "$POOLS/main" "${TESTS[@]}"
+for i in "${!TESTS[@]}"; do
+  t="${TESTS[$i]}"
+  await "$i"
   printf '%d %s\n' "$rc" "$t" >> "$VERDICTS"
   # Exit 2 is this repo's SKIP (docker absent, a singleton lock already held).
   # A skipped test is not a failed one, and it must not be silently counted as a
@@ -327,15 +342,21 @@ if [[ ${#PARITY[@]} -gt 0 ]]; then
     printf -- '---\nname: foreign-agent\nmodel: sonnet\n---\n\nBody.\n' \
       > "$FOREIGN/agents/foreign-agent.md"
 
+    # The same pool, from the install root: queue every test that has a verdict here and
+    # is installed, then walk $PARITY in order, as the serial pass did (j counts the queued).
+    PARITY_RUN=()
+    for t in "${PARITY[@]}"; do
+      [[ -n "$(awk -v p="$t" '$2 == p {print $1; exit}' "$VERDICTS")" && -f "$FAKE/$t" ]] \
+        && PARITY_RUN+=("$t")
+    done
+    [[ ${#PARITY_RUN[@]} -gt 0 ]] && start_pool "$FAKE" "$POOLS/parity" "${PARITY_RUN[@]}"
+    j=0
     for t in "${PARITY[@]}"; do
       here="$(awk -v p="$t" '$2 == p {print $1; exit}' "$VERDICTS")"
       [[ -n "$here" ]] || continue
       [[ -f "$FAKE/$t" ]] || { DIVERGED+=("$t (not installed)"); continue; }
-      case "$t" in
-        *.py) ( cd "$FAKE/$(dirname "$t")" && python3 "$(basename "$t")" ) >"$LOG" 2>&1 ;;
-        *)    ( cd "$FAKE" && bash "$t" ) >"$LOG" 2>&1 ;;
-      esac
-      there=$?
+      await "$j"; j=$((j + 1))
+      there=$rc
       if [[ "$there" -ne "$here" ]]; then
         DIVERGED+=("$t")
         printf 'PARITY  %s — exit %d from the checkout, exit %d from an installed-plugin root\n' "$t" "$here" "$there"
