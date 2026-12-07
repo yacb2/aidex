@@ -128,13 +128,70 @@ VERDICTS="$(mktemp)"          # "<rc> <path>" per test, for the parity pass
 PARITY_HOME="$(mktemp -d)"
 trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME"' EXIT
 
-for t in "${TESTS[@]}"; do
-  # Python tests import sibling modules by relative name, so run them from their own dir.
-  case "$t" in
-    *.py) ( cd "$(dirname "$t")" && python3 "$(basename "$t")" ) >"$LOG" 2>&1 ;;
-    *)    bash "$t" >"$LOG" 2>&1 ;;
-  esac
-  rc=$?
+# PARALLEL, REPORTED IN ORDER. Run serially the suite cost 30-45 min under load
+# (2026-12-07, LOOP-017), almost all of it single-core CPU per test, so the tests run in a
+# bounded pool of AIDEX_TEST_JOBS workers (default: the core count; 1 is the old serial
+# run). The report below still walks $TESTS in discovery order and waits for each one, so
+# the output is the same lines in the same order as a serial run, only sooner.
+#
+# Tests that collide with each other run one at a time, in a single pool slot, before the
+# rest are queued. Each is named with the shared state it touches (hazard census,
+# .context/loops/2026-12-07-aidex-gate-speed-bench/hazards.tsv in aidex_ws):
+SERIAL_LANE=(
+  skills/artifact/tests/test-chrome-cleanup.sh       # plants a Chrome orphan under /tmp/composer-fn-*, /tmp/figscript-*
+  skills/artifact/tests/test-composer-functional.sh  # kills those orphans at start
+  skills/artifact/tests/test-figures-script.sh       # kills those orphans at start
+  skills/worktree/tests/test-port-held.sh            # binds an ephemeral port, then reuses the number
+  skills/worktree/tests/test-host-holders.sh         # http.server on a random 20000-39999 port
+  tests/test-worktree-suite-parity.sh                # git worktree add/prune on this repo
+)
+JOBS="${AIDEX_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)}"
+RESULTS="$(mktemp -d)"
+trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME" "$RESULTS"' EXIT
+
+# run_one <index>... — run each test by its index in $TESTS, in turn. The log is written
+# first and the exit code last (renamed into place), so a reader that sees <i>.rc knows
+# <i>.log is complete.
+run_one() {
+  local i t
+  for i in "$@"; do
+    t="$(sed -n "$((i + 1))p" <<<"$TESTS_LIST")"
+    # Python tests import sibling modules by relative name, so run them from their own dir.
+    case "$t" in
+      *.py) ( cd "$(dirname "$t")" && python3 "$(basename "$t")" ) >"$RESULTS/$i.log" 2>&1 ;;
+      *)    bash "$t" >"$RESULTS/$i.log" 2>&1 ;;
+    esac
+    echo $? > "$RESULTS/$i.rc.tmp" && mv "$RESULTS/$i.rc.tmp" "$RESULTS/$i.rc"
+  done
+}
+serial_idx=(); pool_idx=()
+for i in "${!TESTS[@]}"; do
+  lane=pool
+  for s in "${SERIAL_LANE[@]}"; do [[ "${TESTS[$i]}" == "$s" ]] && lane=serial; done
+  if [[ $lane == serial ]]; then serial_idx+=("$i"); else pool_idx+=("$i"); fi
+done
+# Arrays do not cross `export`, so the list travels as one newline-joined string.
+export RESULTS TESTS_LIST="$(printf '%s\n' "${TESTS[@]}")"
+export -f run_one
+# One input line per job: the serial lane is a single line, so one worker runs it in turn.
+{
+  [[ ${#serial_idx[@]} -gt 0 ]] && echo "${serial_idx[*]}"
+  [[ ${#pool_idx[@]} -gt 0 ]] && printf '%s\n' "${pool_idx[@]}"
+} | xargs -P "$JOBS" -L 1 bash -c 'run_one "$@"' _ &
+POOL_PID=$!
+
+for i in "${!TESTS[@]}"; do
+  t="${TESTS[$i]}"
+  while [[ ! -f "$RESULTS/$i.rc" ]]; do
+    # A pool that died leaves no exit code behind; waiting on it would hang the gate.
+    if ! kill -0 "$POOL_PID" 2>/dev/null && [[ ! -f "$RESULTS/$i.rc" ]]; then
+      echo 'pool exited before this test reported' > "$RESULTS/$i.log"; echo 125 > "$RESULTS/$i.rc"
+      break
+    fi
+    sleep 0.1
+  done
+  rc="$(cat "$RESULTS/$i.rc")"
+  cp "$RESULTS/$i.log" "$LOG"
   printf '%d %s\n' "$rc" "$t" >> "$VERDICTS"
   # Exit 2 is this repo's SKIP (docker absent, a singleton lock already held).
   # A skipped test is not a failed one, and it must not be silently counted as a
