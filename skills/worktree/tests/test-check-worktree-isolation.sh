@@ -121,13 +121,15 @@ out="$(AIDEX_PROJECTS_DIR="$TMP/no-projects" bash "$CHECK" --census 2>&1)"; rc=$
 grep -qi '0 projects' <<<"$out" || fail "census-zero: must say it examined 0 projects, got: $out"
 grep -q 'every surface holds' <<<"$out" && fail "census-zero: must not claim every surface holds, got: $out"
 
-# 3a''. A wedged daemon (info hangs) is bounded and reads as unavailable.
+# 3a''. A wedged daemon (info hangs) is bounded and reads as unavailable. An
+# unbounded info costs the stub's 30 s; the 20 s bound leaves a correct run room
+# to be slow on a loaded machine (the old 4 s bound sat 1 s under a 5 s stub).
 mkdir -p "$TMP/slowbin"
-printf '#!/usr/bin/env bash\n[[ "$1" == info ]] && sleep 5\nexit 0\n' > "$TMP/slowbin/docker"
+printf '#!/usr/bin/env bash\n[[ "$1" == info ]] && sleep 30\nexit 0\n' > "$TMP/slowbin/docker"
 chmod +x "$TMP/slowbin/docker"
 t0=$SECONDS
 out="$(PATH="$TMP/slowbin:$PATH" AIDEX_DOCKER_TIMEOUT=1 bash "$CHECK" "$p" 2>&1)"; rc=$?
-[[ $((SECONDS - t0)) -lt 4 ]] || fail "wedged: run took $((SECONDS - t0)) s, docker info was not bounded once"
+[[ $((SECONDS - t0)) -lt 20 ]] || fail "wedged: run took $((SECONDS - t0)) s, docker info was not bounded once"
 grep -qi 'compose.*not checked' <<<"$out" || fail "wedged: must say compose was not checked, got: $out"
 
 # 3b. The project's own WT_SUFFIX_VAR must reach the compose check.

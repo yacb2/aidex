@@ -56,13 +56,14 @@ mkdir -p "$SD"
 # The full 30s acquire wait is what this test would otherwise cost the default
 # suite, which is meant to run in seconds. The wait is shortened, not removed:
 # what the cases assert is WHICH owner gets reclaimed, not how long we wait.
+# Case 1 keeps the full wait: there a correct run never waits it out.
 # Docker is stubbed for every case: `up` starts a stack and a failed `new` rolls
 # one back, and neither may reach a real daemon from a unit test.
 BIN="$TMP/bin"; mkdir -p "$BIN"
 mk_docker() { printf '%s\n' "$1" > "$BIN/docker"; chmod +x "$BIN/docker"; }
 mk_docker '#!/bin/sh
 exit 0'
-run_wt() { out="$( cd "$PROJ" && TMPDIR="$SLOTS" PATH="$BIN:$PATH" AIDEX_WT_LOCK_WAIT=1 bash "$WT" "$@" 2>&1 )"; RC=$?; }
+run_wt() { out="$( cd "$PROJ" && TMPDIR="$SLOTS" PATH="$BIN:$PATH" AIDEX_WT_LOCK_WAIT="${WT_WAIT:-1}" bash "$WT" "$@" 2>&1 )"; RC=$?; }
 
 # A live run holding the slot lock: a process that took it through the same
 # `lock_take` and then became `sleep`, so the lock lives exactly as long as
@@ -80,14 +81,18 @@ hold_lock() {  # hold_lock <lockfile>; sets HOLDER
 # Killed mid-section, with a PID-symlink `.lock` from the old scheme naming a
 # dead PID beside it. Before, the allocator waited its full 30 s and died
 # telling the user to delete the lock by hand; now allocation proceeds at once.
+# The elapsed bound times the whole run, so it must sit far from both sides: a
+# wrongful wait costs the full 30 s lock wait, a correct run a few seconds even
+# on a loaded machine. With a 1 s wait and a 3 s bound it did neither: a full
+# wrongful wait passed, and a correct run slowed by a parallel suite failed.
 rm -f "$SD/.lock"; ln -s 999999 "$SD/.lock"
 hold_lock "$SD/.flock"; kill -9 "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
 start=$SECONDS
-run_wt new stale-lock --branch wt/stale --base main
+WT_WAIT=30 run_wt new stale-lock --branch wt/stale --base main
 elapsed=$((SECONDS - start))
 grep -q 'held by another run' <<<"$out" \
   && fail "dead holder: a lock whose run was killed must not block, got: $out"
-[[ "$elapsed" -lt 3 ]] || fail "dead holder: waited ${elapsed}s for a lock nobody holds"
+[[ "$elapsed" -lt 20 ]] || fail "dead holder: waited ${elapsed}s for a lock nobody holds"
 grep -q 'slot 1 -> DB_PORT=6500' <<<"$out" || fail "dead holder: new must reserve slot 1 under the freed lock: $out"
 rm -f "$SD/.lock" "$SD"/slot-*
 
@@ -118,7 +123,9 @@ kill $(cat "$TMP/ps.pids" 2>/dev/null) 2>/dev/null
 grep -q 'held by another run' <<<"$out" \
   && fail "fd9: a new killed during the reaper's docker ps left the slot lock held: $out"
 grep -q 'slot 1 -> DB_PORT=6500' <<<"$out" || fail "fd9: the next new must reserve slot 1: $out"
-[[ "$elapsed" -lt 10 ]] || fail "docker timeout: the reaper waited ${elapsed}s on a hung docker ps"
+# An unbounded listing costs the stub's 30 s; the bound sits between that and a
+# loaded correct run, as in case 1.
+[[ "$elapsed" -lt 20 ]] || fail "docker timeout: the reaper waited ${elapsed}s on a hung docker ps"
 [[ -e "$SD/slot-3" ]] || fail "docker timeout: a claim was reaped on a docker ps that timed out: $out"
 mk_docker '#!/bin/sh
 exit 0'

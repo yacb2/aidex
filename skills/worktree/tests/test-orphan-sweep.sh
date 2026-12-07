@@ -196,13 +196,15 @@ out="$( cd "$NROOT" && PATH="$TMP/nbin:$PATH" bash "$SCRIPT" --slug cn )"; code=
 
 echo "== a wedged daemon is cut at the deadline (BL-794) =="
 # The docker CLI is a Go binary and ignores SIGALRM, so `alarm; exec docker info`
-# never stopped it. The stub ignores ALRM and sleeps 6 s; with a 1 s deadline the
-# sweep must be back well before that, saying the daemon did not answer.
+# never stopped it. The stub ignores ALRM and sleeps 30 s; with a 1 s deadline the
+# sweep must be back well before that, saying the daemon did not answer. The
+# bounds here (20 s) sit between the stub's sleep and a correct run slowed by a
+# loaded machine; 4 s under a 6 s stub failed a correct run that was merely slow.
 mkdir -p "$TMP/wbin"
 cat > "$TMP/wbin/docker" <<'SHIM'
 #!/usr/bin/env bash
 case "$1" in
-  info) trap '' ALRM; exec sleep 6 ;;
+  info) trap '' ALRM; exec sleep 30 ;;
   *) exit 0 ;;
 esac
 SHIM
@@ -210,7 +212,7 @@ chmod +x "$TMP/wbin/docker"
 t0=$SECONDS
 out="$( cd "$ROOT" && PATH="$TMP/wbin:$PATH" AIDEX_DOCKER_TIMEOUT=1 bash "$SCRIPT" 2>&1 )"; code=$?
 el=$((SECONDS - t0))
-[[ "$el" -le 4 ]] && pass "the sweep returned at the deadline (${el} s)" \
+[[ "$el" -lt 20 ]] && pass "the sweep returned at the deadline (${el} s)" \
   || fail "a docker that ignores SIGALRM held the sweep for ${el} s (deadline 1 s): $out"
 printf '%s' "$out" | grep >/dev/null 'did not answer within 1 s' \
   && pass "a deadline hit is reported as such" \
@@ -226,7 +228,7 @@ cat > "$TMP/ibin/docker" <<'SHIM'
 case "$1 ${2:-}" in
   "info ") exit 0 ;;
   "images --format") echo myproj-wt-alive ;;
-  "image inspect") trap '' ALRM; exec sleep 6 ;;
+  "image inspect") trap '' ALRM; exec sleep 30 ;;
   *) exit 0 ;;
 esac
 SHIM
@@ -234,7 +236,7 @@ chmod +x "$TMP/ibin/docker"
 t0=$SECONDS
 out="$( cd "$ROOT" && PATH="$TMP/ibin:$PATH" AIDEX_DOCKER_TIMEOUT=1 bash "$SCRIPT" 2>&1 )"; code=$?
 el=$((SECONDS - t0))
-[[ "$el" -le 4 ]] && pass "the label lookup returned at the deadline (${el} s)" \
+[[ "$el" -lt 20 ]] && pass "the label lookup returned at the deadline (${el} s)" \
   || fail "a wedged image inspect held the sweep for ${el} s (deadline 1 s): $out"
 printf '%s' "$out" | grep >/dev/null 'No orphaned' \
   && fail "an image whose label lookup timed out was swept as clean: $out" \
@@ -256,7 +258,7 @@ echo "== every other docker call is bounded and a timeout is degraded (Q28a) =="
 # Inventory calls (ps, volume ls, images, dangling ids, dangling label, network
 # ls) and the per-class follow-ups: a wedged one must leave the sweep reported
 # incomplete, never an empty inventory read as "No orphaned". HANG is a glob over
-# the stub's argument string (that call ignores ALRM and sleeps 6 s); ORPH names
+# the stub's argument string (that call ignores ALRM and sleeps 30 s); ORPH names
 # the one call that carries orphan evidence, every other call answers with the
 # live worktree only -- so when HANG hides ORPH, a sweep that trusts the empty
 # answer has nothing to report.
@@ -264,7 +266,7 @@ mkdir -p "$TMP/hbin"
 cat > "$TMP/hbin/docker" <<'SHIM'
 #!/usr/bin/env bash
 echo "$*" >> "$CLOG"
-[[ "$*" == $HANG ]] && { trap '' ALRM; exec sleep 6; }
+[[ "$*" == $HANG ]] && { trap '' ALRM; exec sleep 30; }
 who=alive; [[ "$*" == $ORPH ]] && who=gone
 case "$*" in
   info) ;;
@@ -292,7 +294,7 @@ for pair in "ps*|ps*" "volume ls*|volume ls*" "images --format*|images --format*
     t0=$SECONDS; CLOG="$TMP/hlog"; : > "$CLOG"
     out="$( cd "$ROOT" && PATH="$TMP/hbin:$PATH" CLOG="$CLOG" HANG="$HANG" ORPH="$ORPH" AIDEX_DOCKER_TIMEOUT=1 bash "$SCRIPT" ${args[@]+"${args[@]}"} 2>&1 )"; code=$?
     el=$((SECONDS - t0))
-    [[ "$el" -le 5 ]] || fail "$HANG ($mode): a wedged call held the sweep for ${el} s (deadline 1 s)"
+    [[ "$el" -lt 20 ]] || fail "$HANG ($mode): a wedged call held the sweep for ${el} s (deadline 1 s)"
     printf '%s' "$out" | grep >/dev/null 'did not answer within 1 s' \
       && pass "$HANG ($mode): the timeout is reported" \
       || fail "$HANG ($mode): no 'did not answer' note: $out"

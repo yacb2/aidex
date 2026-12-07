@@ -731,10 +731,11 @@ bounded "BL-793 down" env AIDEX_DOWN_TIMEOUT=2 bash "$S/worktree.sh" down wedge 
 # --- BL-793 follow-ups: with_timeout itself ----------------------------------
 eval "$(sed -n '/^with_timeout()/,/^}/p' "$S/../../conventions/scripts/_lib.sh")"
 # (a) the KILL reaches the whole group: a TERM-ignoring grandchild that holds the
-#     pipe of a $( ) otherwise keeps the substitution waiting for its full life.
+#     pipe of a $( ) otherwise keeps the substitution waiting for its full life
+#     (30 s); the 20 s bound leaves room for a loaded machine above deadline + grace.
 t0=$SECONDS
-x="$(with_timeout 1 sh -c '(trap "" TERM; exec sleep 8) & wait')"
-[[ $((SECONDS - t0)) -le 4 ]] \
+x="$(with_timeout 1 sh -c '(trap "" TERM; exec sleep 30) & wait')"
+[[ $((SECONDS - t0)) -lt 20 ]] \
   || fail "with_timeout: a TERM-ignoring grandchild held the pipe for $((SECONDS - t0)) s (deadline 1 s + 2 s grace)"
 # (b) a TERM sent to with_timeout itself (Ctrl-C, an outer timeout) reaches the
 #     child instead of leaving it running detached.
