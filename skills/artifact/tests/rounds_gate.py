@@ -274,7 +274,7 @@ class Sequence:
         self.spec, self.page = os.path.join(work, "r.spec.md"), os.path.join(work, "r.html")
         self.steps, self.failures, self.pages = [], [], []
         self.alive, self.answered, self.pending = True, set(), False
-        self.round_ids, self.saves = set(), 0
+        self.round_ids, self.round_chunks, self.saves = set(), {}, 0
         self.ledger_seen, self.stamps = {}, {}
         self.round, self.ledger_expect, self.hashes = 1, None, set()
 
@@ -342,6 +342,12 @@ class Sequence:
     def after_rebuild(self):
         if self.pending:
             self.round, self.pending = self.round + 1, False
+            # BL-840: the rebuild that opens the round over the saved reply expires every
+            # proposal the reader saw and left untouched, whichever verb (or build) runs it.
+            seen = self.seen_proposals() - set(self.round_chunks)     # BL-711: answered stays open
+            for it in self.items:
+                if it.proposal and it.id in seen:
+                    it.proposal, it.expired = False, True
         raw = self.read(self.page)
         page = parse_page(raw.decode("utf-8", "replace") if raw else "")
         page["ledger"] = spec_ledger((self.read(self.spec) or b"").decode("utf-8", "replace"))

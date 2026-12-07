@@ -37,6 +37,15 @@ gate clean --seed $SEED --count 1
 grep -q "base seed $SEED" "$TMP/err" && ok "the base seed is printed on stderr" || bad "stderr: $(<"$TMP/err")"
 ! grep -q Traceback "$TMP/err" && ok "no traceback from the gate itself" || bad "traceback: $(<"$TMP/err")"
 
+echo "== a verb that opens the round expires the accepted proposals (BL-962) =="
+# Seed 8008: Q8 is a proposal the reader accepts untouched; the first rebuild of the round is
+# a `decide` on other items, which expires Q8 as spec_verbs does since BL-840. The model
+# expired proposals only at `new-round`, so the gate failed this legitimate sequence.
+gate clean --seed 8008 --count 1 --verbose
+[[ "$(<"$TMP/out")" == "rounds: 1/1" ]] \
+  && ok "seed 8008: an accepted proposal expires on the round's first rebuild, whichever verb runs it" \
+  || bad "seed 8008: $(<"$TMP/out") $(grep -m1 'FAIL seed' "$TMP/err") $(grep -m1 'expected:' "$TMP/err")"
+
 echo "== exit codes (green only at X == Y and Y >= 50) =="
 python3 - "$HERE" <<'PY' && ok "verdict(): 50/50 and 51/51 exit 0; 49/49, 50/49, 0/0 exit 1" || bad "verdict table"
 import sys
