@@ -513,7 +513,7 @@ window.addEventListener('load', function () {
     var exState = ask('[explain-state]'), exOpts = ask('[explain-options]'),
         exWhy = ask('[explain-why]'), exSimpler = ask('[explain-simpler]'),
         exQuestion = ask('[question]'), exReframe = ask('[reframe]'), exShow = ask('[show-me]'),
-        exMore = ask('[more-examples]');
+        exMore = ask('[more-examples]'), exInvestigate = ask('[investigate]');
     var pre = document.querySelector('[data-id="Q1"] input[data-label="Option A"]');
     if (pre) { pre.checked = true; pre.dispatchEvent(new Event('change', { bubbles: true })); }
     /* An option AND asks: the item is PROVISIONAL, and the page has to say so
@@ -622,7 +622,7 @@ window.addEventListener('load', function () {
     document.getElementById('consult-copy').click();
     var rowEl = row;
     document.title = 'EXPLAINED|ROW=' + (row ? '1' : '0')
-      + '|CHIPS=' + [exState, exOpts, exWhy, exSimpler, exQuestion, exReframe, exShow, exMore].filter(Boolean).length
+      + '|CHIPS=' + [exState, exOpts, exWhy, exSimpler, exQuestion, exReframe, exShow, exMore, exInvestigate].filter(Boolean).length
       + '|TERMCHIP=' + (row && row.querySelector('input[data-label="[explain-term]"]') ? '1' : '0')
       + '|TERMBOX=' + document.querySelectorAll('[data-id="Q1"] .kit-term').length
       + '|PROVBEFORE=' + provBefore + '|PROVON=' + provOn + '|PROVOFF=' + provOff
@@ -639,7 +639,7 @@ window.addEventListener('load', function () {
       + '|CHIPINGROUP=' + (exState && exState.closest('.opts') ? '1' : '0')
       + '|ANSWERKEPT=' + (answerKept ? '1' : '0')
       + '|BOTHKEPT=' + (exState && exState.checked && exWhy && exWhy.checked ? '1' : '0')
-      + '|ROWAFTEROPTS=' + (rowEl && rowEl.previousElementSibling && rowEl.previousElementSibling.classList.contains('opts') ? '1' : '0')
+      + '|ROWAFTEROPTS=' + (rowEl && rowEl.previousElementSibling && rowEl.previousElementSibling.classList.contains('kit-verify') && rowEl.previousElementSibling.previousElementSibling && rowEl.previousElementSibling.previousElementSibling.classList.contains('opts') ? '1' : '0')
       + '|EXNOGROUP=' + document.querySelectorAll('[data-id="Q2"] .kit-ask').length
       + '|EXNOTES=' + document.querySelectorAll('.consult-notes .kit-ask').length
       + '|EXDECIDED=' + document.querySelectorAll('[data-id="Q0"] .kit-ask, [data-id="Q0"] input[data-label="[not-now]"]').length
@@ -677,6 +677,49 @@ window.addEventListener('load', function () {
       + '|REPAINT2=' + (bg2 !== bg1 ? '1' : '0')
       + '|LABEL1=' + lab1
       + '|TAB=' + (tb ? (tb.tabIndex >= 0 ? '1' : '0') : '0');
+  } else if (q.indexOf('phase=godeepback') !== -1) {
+    /* BL-957: the verify tick is stored and restored like an ask chip. */
+    var gb = document.querySelector('[data-id="Q1"] .kit-verify input[data-label="[go-deep]"]');
+    document.title = 'GODEEPBACK|TICKED=' + (gb && gb.checked ? '1' : '0')
+      + '|PROV=' + document.querySelectorAll('[data-id="Q1"] .kit-provisional').length;
+  } else if (q.indexOf('phase=godeep') !== -1) {
+    /* BL-957: "verify before executing" sits beside the options, outside the
+     * "before answering I need" menu; ticked beside a pick it is an ask. */
+    var gq = function (id) { return document.querySelector('[data-id="' + id + '"] .kit-verify input[data-label="[go-deep]"]'); };
+    var gtick = function (c) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); };
+    var gcopy = function () {
+      var out = '';
+      Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: function (s) { out = s; return Promise.resolve(); } } });
+      document.getElementById('consult-copy').click();
+      return out.replace(/[|<>]/g, ' ').replace(/\n/g, '~');
+    };
+    var gd = gq('Q1'), gpick = document.querySelector('[data-id="Q1"] input[data-label="Option A"]');
+    var gmenu = document.querySelector('[data-id="Q1"] .kit-ask');
+    var ginv = gmenu.querySelector('input[data-label="[investigate]"]');
+    var glab = gd ? gd.closest('label') : null;
+    gtick(gpick);
+    var gprov0 = document.querySelectorAll('[data-id="Q1"] .kit-provisional').length;
+    gtick(gd);
+    var gprov1 = document.querySelectorAll('[data-id="Q1"] .kit-provisional').length;
+    var gcap = gcopy();
+    gd.checked = false; gd.dispatchEvent(new Event('change', { bubbles: true }));
+    gpick.checked = false; gpick.dispatchEvent(new Event('change', { bubbles: true }));
+    gtick(ginv);
+    var icap = gcopy();
+    ginv.checked = false; ginv.dispatchEvent(new Event('change', { bubbles: true }));
+    gtick(gd); gtick(gpick);   /* leave the pair set for the reload */
+    document.title = 'GODEEP|BOX=' + (gd ? '1' : '0')
+      + '|INMENU=' + (gd && gmenu.contains(gd) ? '1' : '0')
+      + '|LABEL=' + (glab ? glab.textContent.trim() : '')
+      + '|TITLE=' + (glab ? glab.title.length > 20 ? 'long' : 'short' : '')
+      + '|ONQ2=' + (gq('Q2') ? '1' : '0') + '|ONQ0=' + (gq('Q0') ? '1' : '0')
+      + '|ONNOTES=' + document.querySelectorAll('.consult-notes .kit-verify').length
+      + '|PROVAFTER=' + (function () { var pn = document.querySelector('[data-id="Q1"] .kit-provisional'); return pn && pn.previousElementSibling && pn.previousElementSibling.classList.contains('kit-ask') ? '1' : '0'; })()
+      + '|INVMENU=' + (ginv ? '1' : '0')
+      + '|INVLABEL=' + (ginv ? ginv.closest('label').textContent.trim() : '')
+      + '|PROV0=' + gprov0 + '|PROV1=' + gprov1
+      + '|CAP=' + gcap + '|ICAP=' + icap;
   } else if (q.indexOf('phase=recall') !== -1) {
     var tk = document.getElementById('kit-theme');
     document.title = 'THEMEKEPT=' + document.documentElement.getAttribute('data-theme')
@@ -1707,8 +1750,8 @@ t="$(run 'phase=explain')"
 [[ "$t" == *EXPLAINED* ]] || fail "the explain phase did not run: $t"
 [[ "$t" == *"ROW=1"* ]] \
   || fail "BL-381: no ask row was injected on the option item: $t"
-[[ "$t" == *"CHIPS=8"* ]] \
-  || fail "BL-381 + census 2026-09-20 + BL-505: the ask row does not carry the eight tagged asks (state, options, why, simpler, question, reframe, show-me, more-examples): $t"
+[[ "$t" == *"CHIPS=9"* ]] \
+  || fail "BL-381 + census 2026-09-20 + BL-505: the ask row does not carry the nine tagged asks (state, options, why, simpler, question, reframe, show-me, more-examples, investigate): $t"
 [[ "$t" == *"TERMCHIP=0"* && "$t" == *"TERMBOX=0"* ]] \
   || fail "census 2026-09-20: the 'what is X' chip (or its term box) is still injected — 0 uses in 333 answered items, replaced by [question]: $t"
 [[ "$t" == *"FOCUSNOTES=1"* ]] \
@@ -1720,7 +1763,7 @@ t="$(run 'phase=explain')"
 [[ "$t" == *"BOTHKEPT=1"* ]] \
   || fail "BL-381: two asks in one round did not both stay ticked — 'explícamelo mejor y vuelve a darme las opciones' is the reported shape: $t"
 [[ "$t" == *"ROWAFTEROPTS=1"* ]] \
-  || fail "BL-381: the ask row is not immediately after the option group — it must read as a separate surface, below the answer: $t"
+  || fail "BL-381: the order is not options, verify checkbox, ask menu — the checkbox sits beside the options and the menu stays a separate surface below: $t"
 # An option WITH an ask is PROVISIONAL, and the page says so while both are set.
 [[ "$t" == *"PROVBEFORE=0"* ]] \
   || fail "provisional: the item was marked provisional with an option and no ask — an option alone is an answer: $t"
@@ -2235,6 +2278,7 @@ window.addEventListener('load', function () {
     document.getElementById('consult-copy').click();
     document.title = 'SURFACES|BEFORE=' + before
       + '|S1PROV=' + prov('S1') + '|S2PROV=' + prov('S2') + '|S3PROV=' + prov('S3')
+      + '|VBOX=' + ['S1', 'S2', 'S3'].map(function (i) { return document.querySelectorAll('[data-id="' + i + '"] .kit-verify').length; }).join('')
       + '|FOCUSCE=' + (focusCe ? '1' : '0') + '|FOCUSNOTES=' + (focusNotes ? '1' : '0')
       + '|PASTE=' + cap.replace(/[|<>\n]/g, ' ');
   } else {
@@ -2259,6 +2303,8 @@ ts="$(srun 'phase=sfill')"
 [[ "$ts" == *SURFACES* ]] || fail "the surfaces phase did not run: $ts"
 [[ "$ts" == *"BEFORE=0"* ]] \
   || fail "provisional: an answered surface with NO ask was marked provisional: $ts"
+[[ "$ts" == *"VBOX=110"* ]] \
+  || fail "BL-957: the verify checkbox must show on a select-only item (S1) and a value-box item (S2) and not on a free-prose one (S3): $ts"
 [[ "$ts" == *"S1PROV=1"* ]] \
   || fail "provisional: a chosen SELECT value with an ask beside it is not marked provisional — the surface is an answer like any option: $ts"
 [[ "$ts" == *"S2PROV=1"* ]] \
@@ -5826,6 +5872,33 @@ tp5="$(pv touchq3)"
 tp6="$(pv reload)"
 [[ "$tp6" == *"|Q1=Dos|Q2=Dos|"* && "$tp6" == *"|BANNER=1 respuesta"* ]] \
   || fail "BL-822: the next open must keep the preselections and count 1 restored answer (want BANNER=1 respuesta): $tp6"
+
+# BL-957: the "verify before executing" checkbox is its own control beside the options
+# (the menu itself grew [investigate], nine chips, asserted with the explain phase).
+write_body "$Q1_V1"
+wrap_page es
+rm -rf "$TMP/profile"
+tg="$(run 'phase=godeep')"
+[[ "$tg" == *GODEEP* ]] || fail "BL-957: the go-deep phase did not run: $tg"
+[[ "$tg" == *"BOX=1"* && "$tg" == *"INMENU=0"* ]] \
+  || fail "BL-957: no 'verify before executing' checkbox on an item with options, or it sits inside the 'before answering' menu: $tg"
+[[ "$tg" == *"LABEL=Verifica antes de ejecutar"* && "$tg" == *"TITLE=long"* ]] \
+  || fail "BL-957: the checkbox label is not 'Verifica antes de ejecutar' with an explanatory title: $tg"
+[[ "$tg" == *"ONQ2=0"* && "$tg" == *"ONQ0=0"* && "$tg" == *"ONNOTES=0"* ]] \
+  || fail "BL-957: the checkbox appears on an optionless, decided or general-notes item: $tg"
+[[ "$tg" == *"INVMENU=1"* && "$tg" == *"INVLABEL=Investiga antes de recomendarme"* ]] \
+  || fail "BL-957: the menu has no 'Investiga antes de recomendarme' entry: $tg"
+[[ "$tg" == *"PROVAFTER=1"* ]] \
+  || fail "BL-957: the provisional line is not right after the ask menu (it must not land between the options and the verify box): $tg"
+[[ "$tg" == *"PROV0=0"* && "$tg" == *"PROV1=1"* ]] \
+  || fail "BL-957: a pick beside the ticked checkbox is not provisional (an ask like any other): $tg"
+[[ "$tg" == *"CAP="*"- [go-deep]"* && "$tg" == *"Option A (recomendada) [provisional]"* ]] \
+  || fail "BL-957: ticking the checkbox did not emit '- [go-deep]' with the pick qualified [provisional]: $tg"
+[[ "$tg" == *"ICAP="*"- [investigate]"* ]] \
+  || fail "BL-957: the menu entry did not emit '- [investigate]': $tg"
+tg="$(run 'phase=godeepback')"
+[[ "$tg" == *"TICKED=1"* && "$tg" == *"PROV=1"* ]] \
+  || fail "BL-957: the go-deep tick did not survive the reload like an ask chip: $tg"
 
 [[ "$failures" -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }
 echo "OK — type, reload, restore proven in a real engine; rounds, sent answers, per-item clear, the recommendation badge, the item count, the releasable radio, the injected other, the not-now choice, the multi-select item built from a spec, the ask row and the provisional state, the explicit theme, v4 answer sets, the all-decided page, the half-answered block, the gallery zoom dialog with its keyboard walk, the block filters that never reach the paste, the light/dark compare with its slider kept out of the paste, and the localised chrome included"

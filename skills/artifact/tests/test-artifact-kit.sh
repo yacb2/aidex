@@ -715,7 +715,7 @@ grep -q 'consult-clear' "$SKILL/assets/templates/consultation-block.html.templat
 # makes for `blank`.
 grep -q 'kit-ask' "$KIT/composer.js" \
   || fail "composer.js does not inject the ask row"
-for m in '[explain-state]' '[explain-options]' '[explain-why]' '[explain-simpler]' '[question]' '[reframe]' '[show-me]' '[not-now]' '[provisional]'; do
+for m in '[explain-state]' '[explain-options]' '[explain-why]' '[explain-simpler]' '[question]' '[reframe]' '[show-me]' '[go-deep]' '[investigate]' '[not-now]' '[provisional]'; do
   grep -qF "'$m'" "$KIT/composer.js" \
     || fail "composer.js lost the fixed $m marker — the request stops being machine-readable in the paste"
 done
@@ -745,7 +745,7 @@ grep -q 'kit-theme' "$KIT/components.css" \
 grep -q 'data-theme' "$KIT/tokens.css" \
   || fail "tokens.css no longer declares the explicit-theme palette the control switches to"
 
-for m in 'explain-state' 'explain-options' 'explain-why' 'explain-simpler' 'question' 'reframe' 'show-me' 'not-now' 'provisional'; do
+for m in 'explain-state' 'explain-options' 'explain-why' 'explain-simpler' 'question' 'reframe' 'show-me' 'go-deep' 'investigate' 'not-now' 'provisional'; do
   grep -qF "[$m]" "$SKILL/references/unreadable-question.md" \
     || fail "the canon never documents the $m marker — a session reading a paste has nothing that says what it means"
 done

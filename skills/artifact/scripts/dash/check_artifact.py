@@ -125,6 +125,7 @@ Exit 0 = every file passes. Exit 1 = at least one violation (each printed).
 Exit 2 = usage error.
 """
 import hashlib
+from urllib.parse import urlsplit
 import shlex
 import html as _html
 import xml.etree.ElementTree as _ET
@@ -3915,6 +3916,12 @@ MARKER_DUTIES = {
     "question": "the reader's own question, answered in the notes, first",
     "page-defect": "fix the page defect in place without re-asking",
     "not-now": "carry it open on the ledger; do not redraw it",
+    "go-deep": ("a deeper check with sources before executing: the item "
+                "carries at least one source the last round did not (a URL, "
+                "a file path or file:line) and says what was verified"),
+    "investigate": ("a deeper investigation with sources before recommending "
+                    "again: the item carries at least one source the last "
+                    "round did not"),
 }
 _ASK_MARKERS = (frozenset(MARKER_DUTIES) | {"provisional"}) - {"page-defect"}
 STACKED_DUTY = ("rewrite from the concrete situation with a figure; do not "
@@ -3929,6 +3936,8 @@ BODY_CHANGE_MARKERS = {"explain-state", "explain-options", "explain-why", "quest
 # 2026-09-29) and `page-defect` always gets its own printed duty even beside a
 # stack that collapses the rest.
 NO_STACK_MARKERS = {"page-defect", "not-now"}
+# Judged by a NEW source in the item (URL, path, file:line), also when stacked.
+SOURCE_MARKERS = {"go-deep", "investigate"}
 # `page-defect` and `not-now` carry no per-item CHECK at all: neither of the
 # `if markset & ...` branches below names them, and that omission IS the rule.
 
@@ -3998,6 +4007,63 @@ def _reframe_key(text):
     a genuinely different one, never a copy-edit of the old one (review
     finding 4, 2026-09-29)."""
     return re.sub(r"\s+", " ", NORMALIZE_PUNCT.sub("", text.casefold())).strip()
+
+
+_HREF = re.compile(r"""(?<![\w-])href\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+# One whitespace-free token, wrapping punctuation already stripped: an optional
+# `/` or `~/` root, then `a/b/c` (one or more `/`), then an optional `:line`,
+# `:N-M` or `:N` + en dash + `M`.
+_LINES = r"(?::\d+(?:[-\u2013]\d+)?)"
+_SRC_PATH = re.compile(r"(?:~/|/)?[\w.@+-]+(?:/[\w.@+-]+)+" + _LINES + "?")  # @scope/pkg
+_SRC_FILE_LINE = re.compile(r"[\w.-]*\w\.\w+" + _LINES)                  # a.test.js:12
+_SRC_LINES_TAIL = re.compile(_LINES + "$")
+_SRC_ABBREV = re.compile(r"(?:[A-Za-z]\.)+[A-Za-z]?")        # e.g.  i.e  a.m.  S.A
+_SRC_LINE_FRAGMENT = re.compile(r"L\d+(?:-L\d+)?")           # a GitHub line anchor
+# Any run of characters that are neither word characters nor path characters
+# wraps a token (quotes, guillemets, markdown stars and backticks, an ellipsis);
+# a leading `.` or `~` belongs to a path, a trailing `/` stays.
+_SRC_EDGE_LEAD = re.compile(r"^[^\w/~.]+")
+_SRC_EDGE_TAIL = re.compile(r"[^\w/]+$")
+
+
+def _source_token(tok):
+    """The normalised source a token names, or None. A URL is lower-cased up to
+    its path, loses a trailing `/` and keeps only a `#L<n>` line fragment; a
+    path keeps its `:line` or `:N-M` range; wrapping punctuation never belongs
+    to either."""
+    tok = _SRC_EDGE_TAIL.sub("", _SRC_EDGE_LEAD.sub("", tok))
+    if re.match(r"https?://[^/\s]", tok, re.I):
+        sp = urlsplit(tok)
+        frag = "#" + sp.fragment if _SRC_LINE_FRAGMENT.fullmatch(sp.fragment) else ""
+        return ("url:" + sp.scheme.lower() + "://" + sp.netloc.lower()
+                + sp.path.rstrip("/") + ("?" + sp.query if sp.query else "") + frag)
+    if not re.search(r"[A-Za-z]", tok):
+        return None
+    if _SRC_FILE_LINE.fullmatch(tok):
+        return tok
+    if _SRC_PATH.fullmatch(tok):
+        body = _SRC_LINES_TAIL.sub("", tok)
+        segs = body.split("/")
+        if any(_SRC_ABBREV.fullmatch(x) for x in segs):
+            return None
+        rooted = body.startswith(("/", "~/"))
+        if rooted or body.count("/") >= 2 or "." in segs[-1]:
+            return tok
+    return None
+
+
+def _source_tokens(body):
+    """The sources one item's body HTML carries: URLs, path-like tokens
+    (`a/b/c`, rooted `/a/b` or `~/a`, or one slash with an extension on the last
+    part: `x/y.py`; `and/or`, `1/2` and a date are no path) and `name.ext:123`,
+    from the visible text and from real `href` attributes, entity-decoded.
+    `src`, `data-href`, class names, comments, script and style are never read:
+    an added image is not a source."""
+    clean = strip_html_comments(strip_script_style(body))
+    chunks = [_html.unescape(a or b).strip() for a, b in _HREF.findall(clean)]
+    text = _html.unescape(re.sub(r"<[^>]*>", " ", clean))
+    chunks += text.split()
+    return {t for t in map(_source_token, chunks) if t}
 
 
 def check_marker_duties(new_path):
@@ -4078,6 +4144,13 @@ def check_marker_duties(new_path):
         # (review finding 2) — only the REAL asks stack.
         stack_eligible = markset - NO_STACK_MARKERS
         stacked = len(stack_eligible) >= 3
+        if markset & SOURCE_MARKERS and not (_source_tokens(new_body)
+                                              - _source_tokens(old_body)):
+            which = ", ".join(f"[{m}]" for m in sorted(markset & SOURCE_MARKERS))
+            fails.append(("consult-marker-duties", name,
+                f"{ident} was marked {which} and this round carries no "
+                f"source the last one did not (a URL, a file path or "
+                f"file:line) — check deeper and cite what was checked"))
         if stacked or "show-me" in markset:
             # consult_item_bodies already dropped comments and script/style: a
             # visual in either is not one the reader sees.

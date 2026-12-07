@@ -632,6 +632,12 @@ dialog.kit-mark-note::backdrop { background: rgba(0, 0, 0, 0.3); }
 .kit-ask label:hover { background: var(--paper-sunk); color: var(--ink); }
 .kit-ask label:has(input:checked) { color: var(--ink); }
 .kit-ask input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+/* BL-957: "verify before executing", one checkbox of its own right under the ask menu. */
+.kit-verify:where(:not(svg *)) { display: flex; align-items: baseline; gap: 0.3rem; cursor: pointer; margin-top: 0.3rem;
+           padding: 0.1rem 0.3rem; border-radius: 3px; font-family: var(--sans); font-size: 0.82rem; color: var(--muted); }
+.kit-verify:hover { background: var(--paper-sunk); color: var(--ink); }
+.kit-verify:has(input:checked) { color: var(--ink); }
+.kit-verify input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 /* The page-defect report: a quiet button under the ask row that opens its own box. */
 .kit-defect:where(:not(svg *)) { margin-top: 0.4rem; font-family: var(--sans); font-size: 0.82rem; color: var(--muted); }
 .kit-defect-btn:where(:not(svg *)) { font: inherit; color: inherit; background: none; border: 0; padding: 0.1rem 0.3rem;

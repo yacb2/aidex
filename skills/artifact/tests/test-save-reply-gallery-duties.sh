@@ -480,6 +480,46 @@ PY
 then ok "BL-758: an unknown '- [word]' line is no mark duty"
 else fail "BL-758: marker_duties_of counted an unknown '- [word]' as a mark"; fi
 
+# BL-957: [go-deep] and [investigate] print their own duty lines.
+save "$TMP/gd" '### Q1 · Q1
+
+- [go-deep]
+
+### Q2 · Q2
+
+- [investigate]
+'
+q1l="$(printf '%s\n' "$out" | grep '^Q1 ')"; q2l="$(printf '%s\n' "$out" | grep '^Q2 ')"
+[[ "$q1l" == "Q1 [go-deep]: "*"sources"* && "$q1l" != *"command"* ]] \
+  && ok "BL-957: the go-deep duty line is its own and promises no command" || fail "BL-957: go-deep line wrong: $q1l"
+[[ "$q2l" == "Q2 [investigate]: "*"sources"* ]] \
+  && ok "BL-957: the investigate duty line is its own" || fail "BL-957: investigate line wrong: $q2l"
+# Stacked with 3+ asks: the stacked duty prints, and the source duty keeps its own line (the gate demands it still).
+save "$TMP/gds" '### Q1 · Q1
+
+- [go-deep]
+- [explain-why]
+- [explain-state]
+'
+[[ "$out" == *"Q1 [3+ asks"* && "$out" == *"Q1 [go-deep]: "*"sources"* ]] \
+  && ok "BL-957: a stacked item still prints the go-deep source duty" || fail "BL-957: stacked go-deep source duty missing: $out"
+save "$TMP/gds2" '### Q1 · Q1
+
+- [investigate]
+- [explain-why]
+- [explain-state]
+'
+[[ "$out" == *"Q1 [investigate]: "*"sources"* ]] \
+  && ok "BL-957: a stacked item still prints the investigate source duty" || fail "BL-957: stacked investigate source duty missing: $out"
+# Not stacked: no duplicate line.
+save "$TMP/gds3" '### Q1 · Q1
+
+- [go-deep]
+- [explain-why]
+'
+[[ "$(printf '%s\n' "$out" | grep -c 'Q1 \[go-deep\]')" == 1 ]] \
+  && ok "BL-957: an unstacked go-deep prints once" || fail "BL-957: duplicate go-deep line: $out"
+
 echo
 [[ $failures -eq 0 ]] && { echo "test-save-reply-gallery-duties: PASS"; exit 0; }
 echo "test-save-reply-gallery-duties: $failures FAIL"; exit 1

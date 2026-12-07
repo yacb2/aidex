@@ -270,6 +270,10 @@ def duties_for(reply_text, ordinary=(), states=None):
         if len(stack_eligible) >= 3:
             out.append((ident, "3+ asks (" + ", ".join(stack_eligible) + ")",
                        ca.STACKED_DUTY))
+            # The gate still demands a new source of a stacked go-deep/investigate.
+            for m in stack_eligible:
+                if m in ca.SOURCE_MARKERS:
+                    out.append((ident, m, ca.MARKER_DUTIES[m]))
         else:
             for m in stack_eligible:
                 duty = ca.MARKER_DUTIES.get(m)

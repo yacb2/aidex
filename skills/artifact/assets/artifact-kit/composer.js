@@ -81,6 +81,10 @@
       askShowTitle: 'A mockup, a diagram, a before/after, worked examples \u2014 not more prose.',
       askMore: 'more examples',
       askMoreTitle: 'I already saw examples; I want more or different ones. The ones there stay.',
+      askInvestigate: 'Investigate before recommending',
+      askInvestigateTitle: 'No option chosen yet: investigate further, with sources, and recommend again.',
+      verify: 'Verify before executing',
+      verifyTitle: 'The next round must bring a deeper check, with sources, before anything is executed.',
       defectBtn: 'Report a page problem',
       defectLabel: 'What is wrong with the page',
       defectHead: 'Page problem',
@@ -213,6 +217,10 @@
       askShowTitle: 'Un mockup, un diagrama, un antes/despu\u00e9s, ejemplos concretos \u2014 no m\u00e1s prosa.',
       askMore: 'm\u00e1s ejemplos',
       askMoreTitle: 'Ya vi ejemplos; quiero m\u00e1s o distintos. Los que est\u00e1n se quedan.',
+      askInvestigate: 'Investiga antes de recomendarme',
+      askInvestigateTitle: 'A\u00fan no elijo ninguna opci\u00f3n: investiga m\u00e1s, con fuentes, y recomi\u00e9ndame de nuevo.',
+      verify: 'Verifica antes de ejecutar',
+      verifyTitle: 'La pr\u00f3xima ronda debe traer una verificaci\u00f3n m\u00e1s profunda, con fuentes, antes de ejecutar nada.',
       defectBtn: 'Reportar un fallo de la p\u00e1gina',
       defectLabel: 'Qu\u00e9 est\u00e1 mal en la p\u00e1gina',
       defectHead: 'Fallo de la p\u00e1gina',
@@ -336,6 +344,11 @@
   var REFRAME = '[reframe]';
   var SHOW_ME = '[show-me]';
   var MORE_EXAMPLES = '[more-examples]';
+  /* BL-957: the two asks of a reader who wants a source before acting. `[go-deep]` is a
+   * checkbox of its own beside the options (7 of 10 verify asks came with a pick already made);
+   * `[investigate]` is a menu entry (2 of 10 refuse to pick until it is investigated). */
+  var GO_DEEP = '[go-deep]';
+  var INVESTIGATE = '[investigate]';
   var NOT_NOW = '[not-now]';
   /* Not a chip and never ticked: a qualifier the composer appends to a chosen
    * option when an ask sits beside it. See isProvisional. */
@@ -855,10 +868,11 @@
    * same-tab reload makes the browser restore the reader's option into the live
    * `:checked` state before this script runs (BL-700); the reader's selection is a correction only when it
    * differs from this (BL-700). */
+  var ASK_BOX = '.kit-ask, .kit-verify';   /* the menu row and the verify checkbox: ask controls, never answers */
   var propBase = {};
   function selSig(el, byDefault) {
     return [].filter.call(el.querySelectorAll('input[type="radio"], input[type="checkbox"]'),
-      function (i) { return !i.closest('.kit-ask') && (byDefault ? i.defaultChecked : i.checked); })
+      function (i) { return !i.closest(ASK_BOX) && (byDefault ? i.defaultChecked : i.checked); })
       .map(function (i) { return markOf(i); }).sort().join('\u0001');
   }
   function selChanged(el) { return isProposal(el) && selSig(el) !== propBase[el.dataset.id]; }
@@ -879,7 +893,7 @@
   /* The accepted line of an untouched proposal: the option(s) the page shipped selected. */
   function acceptedLine(el) {
     var picked = [].filter.call(el.querySelectorAll('input[type="radio"], input[type="checkbox"]'),
-      function (i) { return !i.closest('.kit-ask') && i.defaultChecked; }).map(markOf).join(', ');
+      function (i) { return !i.closest(ASK_BOX) && i.defaultChecked; }).map(markOf).join(', ');
     return '- ' + el.dataset.id + ' \u00b7 ' + (el.dataset.title || '') + (picked ? ': ' + picked : '');
   }
   /* The pasted/stored key of a checked option: its data-label, else its value. */
@@ -894,7 +908,7 @@
    * the HTML default would come back on every fresh open. */
   function hasPreset(el) {
     return !isDecided(el) && [].some.call(el.querySelectorAll('.opts input[type="radio"], .opts input[type="checkbox"]'),
-      function (i) { return !i.closest('.kit-ask') && i.defaultChecked; });
+      function (i) { return !i.closest(ASK_BOX) && i.defaultChecked; });
   }
   function markPresets() {
     items.forEach(function (el) {
@@ -976,7 +990,7 @@
   }
 
   function askMarks(el) {
-    return [].slice.call(el.querySelectorAll('.kit-ask input[type="checkbox"]:checked'));
+    return [].slice.call(el.querySelectorAll('.kit-ask input[type="checkbox"]:checked, .kit-verify input[type="checkbox"]:checked'));
   }
 
   function isProvisional(el) {
@@ -1279,7 +1293,7 @@
      * the item, so leaving it in would change every fingerprint the moment the
      * kit gained these controls, and every answer stored by a reader mid-thread
      * would read as "the question changed" and be dropped on the upgrade. */
-    clone.querySelectorAll('.kit-tag, .consult-proposal, .consult-proposal-none, .consult-clear, .kit-other, .kit-notnow, .kit-ask, .kit-defect, .kit-feedback, .kit-more, .kit-provisional, .kit-marks-tile, .kit-marks-list, .consult-kicker, .tw-cue, .kit-provisional-prev').forEach(function (c) { c.remove(); });
+    clone.querySelectorAll('.kit-tag, .consult-proposal, .consult-proposal-none, .consult-clear, .kit-other, .kit-notnow, .kit-ask, .kit-verify, .kit-defect, .kit-feedback, .kit-more, .kit-provisional, .kit-marks-tile, .kit-marks-list, .consult-kicker, .tw-cue, .kit-provisional-prev').forEach(function (c) { c.remove(); });
     /* The generator's own <details> keeps its radios in the question (a row
      * built before it existed hashed them flat), but its summary word is chrome:
      * left in, every stored gallery answer would read as a changed question. */
@@ -1347,7 +1361,7 @@
      * whole with `p`, which tells restore() to clear the default first. */
     var preset = hasPreset(el), presetMoved = preset && selSig(el) !== selSig(el, true);
     el.querySelectorAll((isProposal(el) && !selChanged(el)) || (preset && !presetMoved)
-      ? '.kit-ask input:checked' : 'input[type="radio"]:checked, input[type="checkbox"]:checked')
+      ? '.kit-ask input:checked, .kit-verify input:checked' : 'input[type="radio"]:checked, input[type="checkbox"]:checked')
       .forEach(function (i) { s.m.push(markOf(i)); });
     if (s.m.length) any = true;
     if (presetMoved) { s.p = 1; any = true; }
@@ -1424,7 +1438,7 @@
         /* A stored proposal selection REPLACES the proposed one (a checkbox
          * group would otherwise keep the proposed boxes ticked beside it). */
         if ((hasPreset(el) && s.p) || (isProposal(el) && [].some.call(el.querySelectorAll('input[type="radio"], input[type="checkbox"]'),
-              function (i) { return !i.closest('.kit-ask') && (s.m || []).indexOf(markOf(i)) !== -1; }))) {
+              function (i) { return !i.closest(ASK_BOX) && (s.m || []).indexOf(markOf(i)) !== -1; }))) {
           el.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(function (i) { i.checked = false; });
         }
         el.querySelectorAll('input[type="radio"], input[type="checkbox"]')
@@ -1724,7 +1738,8 @@
     [QUESTION, 'askQuestion', 'askQuestionTitle'],
     [REFRAME, 'askReframe', 'askReframeTitle'],
     [SHOW_ME, 'askShow', 'askShowTitle'],
-    [MORE_EXAMPLES, 'askMore', 'askMoreTitle']
+    [MORE_EXAMPLES, 'askMore', 'askMoreTitle'],
+    [INVESTIGATE, 'askInvestigate', 'askInvestigateTitle']
   ];
   /* The page-defect report: a button that reveals its OWN textarea, apart from
    * the answer's notes box. Clicking again hides it only while it is empty.
@@ -1823,6 +1838,19 @@
         var label = el.querySelector('.fieldlabel');
         if (label) label.parentNode.insertBefore(put, label);
         else el.appendChild(put);
+      }
+      /* BL-957: "verify before executing", right after the options, before the menu and outside it, on an item
+       * that has an answer surface to verify before executing (options, a select, a value). */
+      if (!isGalleryRow(el) && el.querySelector('.opts, select, ' + SHORT_VALUE)) {
+        var vlab = document.createElement('label');
+        vlab.className = 'kit-verify';
+        vlab.title = L.verifyTitle;
+        var vin = document.createElement('input');
+        vin.type = 'checkbox';
+        vin.setAttribute('data-label', GO_DEEP);
+        vlab.appendChild(vin);
+        vlab.appendChild(document.createTextNode(' ' + L.verify));
+        put.parentNode.insertBefore(vlab, put);   /* beside the options, before the menu */
       }
       /* At the END of the item, after the notes box: the item's first textarea stays
        * its notes box for every reader of the DOM (pages, tests). */

@@ -1973,6 +1973,126 @@ rc="$(run "$R/page.html" --prev "$R/.aidex-artifact-prev/page.html")"
 grep -q 'FAIL \[consult-marker-duties\].*Q1' "$TMP/out" \
   || fail "11e. the stale-but-only reply's failure does not name the item: $(cat "$TMP/out")"
 
+# 11f0. BL-957 round 2: the token reader itself, both sides of each boundary.
+if PYTHONPATH="$SKILL/scripts/dash" python3 - <<'PY'
+import check_artifact as ca
+T = lambda b: ca._source_tokens(b)
+# N1: punctuation and markdown around a source never changes what it is.
+S = ["skills/artifact/x.py", "skills/artifact/x.py:12", "~/.claude/x.json", "https://e.org/a/b"]
+W = [("", ""), ("\u00ab", "\u00bb"), ("\u201c", "\u201d"), ("\u2018", "\u2019"), ("\u00bf", "?"),
+     ("\u00a1", "!"), ("**", "**"), ("`", "`"), ("(", ")"), ("", "\u2026"), ("", "."), ("", ","), ("", ";")]
+for s in S:
+    base = T("<p>%s</p>" % s)
+    assert len(base) == 1, (s, base)
+    for l, r in W:
+        assert T("<p>%s%s%s</p>" % (l, s, r)) == base, (l, s, r, T("<p>%s%s%s</p>" % (l, s, r)))
+# a wrapped non-source stays a non-source
+for n in ["and/or", "y/o", "1/2", "2026/12/07"]:
+    for l, r in W:
+        assert not T("<p>%s%s%s</p>" % (l, n, r)), (l, n, r)
+# N2: a line range belongs to the token; a GitHub line anchor to the URL; other fragments do not
+assert T("<p>tests/run.sh:12-40</p>") == {"tests/run.sh:12-40"}
+assert T("<p>x.py:12\u201340</p>") == {"x.py:12\u201340"}
+assert T("<p>a/b.py:12-40</p>") and T("<p>x.py:12-40</p>")
+assert T("<p>x.py:12-40</p>") != T("<p>x.py:12-41</p>") != T("<p>x.py:12</p>")
+u = "https://github.com/o/r/blob/m/x.py"
+assert T("<p>%s#L10</p>" % u) != T("<p>%s#L40</p>" % u)
+assert T("<p>%s#L10-L20</p>" % u) != T("<p>%s#L10</p>" % u)
+assert T("<p>%s#intro</p>" % u) == T("<p>%s#usage</p>" % u) == T("<p>%s</p>" % u)
+# N3: dotted abbreviations are not paths; slash lists of plain words stay as they were
+for n in ["e.g./i.e.", "a.m./p.m.", "S.A./S.L.", "i.e./e.g"]:
+    assert not T("<p>%s</p>" % n), n
+assert T("<p>run skills/ab.c/d.py</p>") == {"skills/ab.c/d.py"}   # a two-letter stem is no abbreviation
+assert not T("<p>TCP/IP</p>")
+# Left alone on purpose (review round 3, C): three plain words joined by slashes
+# (TCP/IP/UDP, and/or/maybe) still read as a path, because dropping the 2-slash rule
+# would refuse extensionless directory citations (skills/artifact/scripts). Not pinned.
+# Review round 3, A and B: a dotted file name with a line, and an @ scope segment.
+assert T("<p>verificado en composer.test.js:12</p>") == {"composer.test.js:12"}
+assert T("<p>foo.spec.ts:40-41</p>") == {"foo.spec.ts:40-41"}
+assert T("<p>node_modules/@types/node/index.d.ts</p>") == {"node_modules/@types/node/index.d.ts"}
+PY
+then :; else fail "11f0. BL-957: the source-token reader broke a round-2 boundary (see the assertion above)"; fi
+
+# 11f. BL-957: [go-deep] and [investigate] owe a SOURCE the last round did not carry
+# (a URL, a path, file:line, in the item's text or an href). An <img src> is no source.
+for mk in go-deep investigate; do
+  showitem '' "$R/.aidex-artifact-prev/page.html"
+  showitem '' "$R/.aidex-artifact-prev/page.answered.html"
+  printf '### Q1 · The first claim\n\n- [%s]\n\nverifica eso\n' "$mk" > "$R/.aidex-artifact-prev/page.reply.md"
+  for case in \
+    "1|" \
+    "1|<img src=\"a/b.png\" alt=\"x\">" \
+    "1|<p>see the docs, no link in it, a 1/2 ratio, and/or v1.2</p>" \
+    "0|<p>checked in skills/artifact/x.py</p>" \
+    "0|<p>checked at https://example.org/a</p>" \
+    "0|<p>checked at tests/run.sh:12</p>" \
+    "1|<p>y/o.</p>" \
+    "1|<p>lectura/escritura.</p>" \
+    "1|<p>a 1/2.</p>" \
+    "1|<p>on 2026/12/07 it ran</p>" \
+    "1|<a data-href=\"x/y/z.py\">not a link</a>" \
+    "0|<p>run /Users/x/proj/run.sh</p>" \
+    "0|<p>read ~/.claude/x.json.</p>" \
+    "0|<p>see /Users/me/proj/check_artifact.py:4116.</p>" \
+    "0|<p>checked in skills/artifact/x.py.</p>" \
+    "0|<p>«skills/artifact/x.py»</p>" \
+    "0|<p>“skills/artifact/x.py”</p>" \
+    "0|<p>¿skills/artifact/x.py?</p>" \
+    "0|<p>*skills/artifact/x.py*</p>" \
+    "0|<p>skills/artifact/x.py…</p>" \
+    "0|<p>\`skills/artifact/x.py\`</p>" \
+    "0|<p>tests/run.sh:12-40</p>" \
+    "0|<p>tests/run.sh:12–40</p>" \
+    "1|<p>e.g./i.e.</p>" \
+    "1|<p>a.m./p.m.</p>" \
+    "1|<p>«e.g./i.e.»</p>" \
+    "0|<a href=\"https://example.org/doc\">the docs</a>"; do
+    want="${case%%|*}"; extra="${case#*|}"
+    showitem "$extra" "$R/page.html"
+    rc="$(run "$R/page.html" --prev "$R/.aidex-artifact-prev/page.html")"
+    if [[ "$want" == 1 ]]; then
+      [[ "$rc" == "1" ]] && grep -q "FAIL \[consult-marker-duties\].*Q1.*$mk" "$TMP/out" \
+        || fail "11f. [$mk] with no new source passed or did not name the item/marker (extra: $extra): $(cat "$TMP/out")"
+    else
+      [[ "$rc" == "0" ]] || fail "11f. [$mk] with a new source failed (extra: $extra): $(cat "$TMP/out")"
+    fi
+  done
+  # a source the answered round already carried is not new
+  # answered|new|want: a source the last round carried is not new, however it is written now
+  for pair in \
+    "<p>in skills/artifact/x.py</p>|<p>in skills/artifact/x.py</p>|1" \
+    "<p>in skills/artifact/x.py</p>|<p>in skills/artifact/x.py.</p>|1" \
+    "<p>in skills/artifact/x.py:12</p>|<p>in skills/artifact/x.py:40</p>|0" \
+    "<p>in skills/artifact/x.py:12</p>|<p>in skills/artifact/x.py:12,</p>|1" \
+    "<p>at https://Example.org/a</p>|<p>at https://example.org/a/</p>|1" \
+    "<a href=\"https://e.org/a?x=1&amp;y=2\">d</a>|<p>at https://e.org/a?x=1&y=2</p>|1" \
+    "<p>in skills/artifact/x.py</p>|<p>in «skills/artifact/x.py»</p>|1" \
+    "<p>in skills/artifact/x.py</p>|<p>in \`skills/artifact/x.py\`…</p>|1" \
+    "<p>at tests/run.sh:12-40</p>|<p>at tests/run.sh:12-41</p>|0" \
+    "<p>at https://github.com/o/r/x.py#L10</p>|<p>at https://github.com/o/r/x.py#L40</p>|0" \
+    "<p>at https://github.com/o/r/x.py#intro</p>|<p>at https://github.com/o/r/x.py#usage</p>|1"; do
+    IFS='|' read -r pold pnew want <<< "$pair"
+    showitem "$pold" "$R/.aidex-artifact-prev/page.answered.html"
+    showitem "$pnew" "$R/page.html"
+    rc="$(run "$R/page.html" --prev "$R/.aidex-artifact-prev/page.html")"
+    [[ "$rc" == "$want" ]] || fail "11f. [$mk] answered '$pold' then '$pnew': rc=$rc, want $want: $(cat "$TMP/out")"
+  done
+  showitem '' "$R/.aidex-artifact-prev/page.answered.html"
+done
+
+# 11g. BL-957: [go-deep] counts toward the 3+ stack, and the source rule still applies there.
+showitem '' "$R/.aidex-artifact-prev/page.answered.html"
+printf '### Q1 · The first claim\n\n- [go-deep]\n- [explain-why]\n- [explain-state]\n\nno\n' > "$R/.aidex-artifact-prev/page.reply.md"
+FIG='<figure><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg></figure>'
+showitem "$FIG<p>rewritten from the situation, no source</p>" "$R/page.html"
+rc="$(run "$R/page.html" --prev "$R/.aidex-artifact-prev/page.html")"
+[[ "$rc" == "1" ]] && grep -q "FAIL \[consult-marker-duties\].*Q1.*go-deep.*no source" "$TMP/out" \
+  || fail "11g. a stacked [go-deep] item rewritten with no new source passed: $(cat "$TMP/out")"
+showitem "$FIG<p>rewritten from the situation, checked in skills/artifact/x.py</p>" "$R/page.html"
+rc="$(run "$R/page.html" --prev "$R/.aidex-artifact-prev/page.html")"
+[[ "$rc" == "0" ]] || fail "11g. a stacked [go-deep] item rewritten WITH a new source failed: $(cat "$TMP/out")"
+
 # ---- 12. BL-701: free text at three levels, each with a visible label -------
 # One compliant page, then one mutation per level. The block box and the labels
 # are judged on the markup, so a commented-out box or a placeholder-only box
