@@ -28,6 +28,11 @@ if [[ $have -eq 0 ]]; then
   exit 2
 fi
 
+# The probe's hang watchdog (AIDEX_PROBE_DEADLINE s per page, default 60) is a guard,
+# not an assertion: 300 s here, pinned so an inherited value cannot shrink it. A correct
+# probe on a loaded machine (run-all.sh's parallel pool) is slow, not hung.
+export AIDEX_PROBE_DEADLINE=300
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

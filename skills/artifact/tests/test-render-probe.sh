@@ -23,6 +23,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SCRIPTS="$(cd "$HERE/../scripts" && pwd -P)"
 PROBE="$SCRIPTS/render-probe.sh"
 FIX="$HERE/fixtures/render-probe"
+# The probe's hang watchdog (AIDEX_PROBE_DEADLINE s per page, default 60) is a guard,
+# not an assertion: 300 s here, pinned so an inherited value cannot shrink it. A correct
+# probe on a loaded machine (run-all.sh's parallel pool) overran 60 s on the gallery page;
+# a real hang still ends, at 300 s, as a failure. The hang case below pins its own 5 s.
+export AIDEX_PROBE_DEADLINE=300
 
 PASS=0 FAIL=0
 ok()  { printf '  ok: %s\n' "$1"; PASS=$((PASS + 1)); }

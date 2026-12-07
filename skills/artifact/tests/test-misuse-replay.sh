@@ -48,8 +48,10 @@ for s in wrap-report.sh artifact-item.sh render-probe.sh gallery-items.sh spec_v
   done
 done
 # An exported AIDEX_PROBE_ARGS_ONLY must not turn the probe into a no-op: a page with a
-# defect still exits 1.
-AIDEX_PROBE_ARGS_ONLY=1 bash "$SKILL/scripts/render-probe.sh" "$SKILL/tests/fixtures/render-probe/cut-and-spill.html" >/dev/null 2>&1; rc=$?
+# defect still exits 1. The probe's hang watchdog (AIDEX_PROBE_DEADLINE, default 60 s)
+# gets 300 s here, pinned so an inherited value cannot shrink it: a correct probe on a
+# loaded machine (run-all.sh's parallel pool) is slow, not hung.
+AIDEX_PROBE_DEADLINE=300 AIDEX_PROBE_ARGS_ONLY=1 bash "$SKILL/scripts/render-probe.sh" "$SKILL/tests/fixtures/render-probe/cut-and-spill.html" >/dev/null 2>&1; rc=$?
 # Exit 3 is the probe's own "Playwright or its Chromium missing": this row cannot run,
 # as test-render-probe.sh skips it; any other code is still a failure.
 if [[ $rc -eq 3 ]]; then echo "skip render-probe AIDEX_PROBE_ARGS_ONLY row: Playwright not found (exit 3)"
