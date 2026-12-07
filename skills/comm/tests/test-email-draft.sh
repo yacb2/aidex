@@ -125,6 +125,15 @@ has "marker switch: nested ul then nested ol, item 2 keeps its number" "$CT" $'1
 conv tabtext 'S' $'1. a\tb\n   - x\n2. b\tc\n3. d'
 has "a tab inside item text never changes nesting (BL-943 review r2)" "$CT" $'1. a\tb\n   - x\n2. b\tc\n3. d'
 [[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 ]] && pass "tabtext: one ol" || fail "tabtext: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+# BL-965: a blank line between items (a loose list) keeps one list
+conv loose 'S' $'1. a\n\n2. b\n\n3. c'
+has "loose ol numbered 1-3 (BL-965)" "$CT" $'1. a\n2. b\n3. c'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 ]] && pass "loose: one ol (BL-965)" || fail "loose: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+conv loosesub 'S' $'1. a\n\n   - x\n\n   - y\n\n2. b'
+has "loose subs nest, b stays 2 (BL-965)" "$CT" $'1. a\n   - x\n   - y\n2. b'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 && "$(grep -o '<ul ' "$CH" | wc -l | tr -d ' ')" == 1 ]] && pass "loosesub: one ol, one ul (BL-965)" || fail "loosesub: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+conv twolists 'S' $'- a\n\n1. b\n\nPara\n\n- c'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 && "$(grep -o '<ul ' "$CH" | wc -l | tr -d ' ')" == 2 ]] && expect "a paragraph still ends a list (BL-965)" "$CH" "${P}Para</p>" || fail "twolists: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
 conv br 'S' $'Saludos,\nAna Perez'
 expect "sign-off hard break html (M4)" "$CH" "${P}Saludos,<br>Ana Perez</p>"
 expect "sign-off newline txt (M4)" "$CT" $'Saludos,\nAna Perez'

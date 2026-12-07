@@ -84,11 +84,24 @@ def list_block(lines, i, top=False):
     """((kind, items), next i) for the list starting at lines[i]; an item is [text, [sublists]].
     An item line indented 2+ columns deeper than the list's own nests inside the item above it
     (BL-943); 1 column is jitter and stays a sibling. A nested list ends at an item indented
-    less than its own or with the other marker kind; the top-level list keeps both, as before."""
+    less than its own or with the other marker kind; the top-level list keeps both, as before.
+    Blank lines between items keep one list (BL-965); a paragraph or the other kind ends it."""
     base, kind = indent(lines[i]), kind_of(lines[i])
     items = []
     while i < len(lines):
         ln = lines[i]
+        if not ln.strip() and items:
+            # BL-965: a loose list. Blank lines go on with this list only when the next
+            # line is an item it takes: deeper (a sub-list) or a sibling of the same kind.
+            j = i
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            nxt = lines[j] if j < len(lines) else ''
+            if ITEM.match(nxt) and (indent(nxt) >= base + 2 or
+                                    (kind_of(nxt) == kind and (top or indent(nxt) >= base))):
+                i = j
+                continue
+            break
         if ITEM.match(ln) and items and indent(ln) >= base + 2:
             (k, sub), i = list_block(lines, i)
             subs = items[-1][1]
