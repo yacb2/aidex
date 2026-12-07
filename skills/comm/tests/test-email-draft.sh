@@ -101,6 +101,30 @@ expect "copy script carries FONT (M2)" "$CH" "font-family:Aptos,\&#x27;Aptos Dis
 conv li 'S' $'- item that\n  wraps here\n- next'
 expect "wrapped list item (M3)" "$CH" '>item that wraps here</li>'
 [[ "$(grep -o '<li ' "$CH" | wc -l | tr -d ' ')" == 2 ]] && pass "two li (M3)" || fail "li count (M3)"
+# BL-943: indented sub-items nest inside their parent <li>; the parent list keeps its numbering
+conv nest 'S' $'1. uno\n2. dos\n   - sub a\n   - sub b\n     sigue b\n3. tres'
+expect "nested ul inside item 2 (BL-943)" "$CH" '>dos<ul style="margin:4px 0 0 0;padding-left:24px;"><li style="margin:0 0 4px 0;">sub a</li><li style="margin:0 0 4px 0;">sub b sigue b</li></ul></li>'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 && "$(grep -o '<ul ' "$CH" | wc -l | tr -d ' ')" == 1 ]] \
+  && pass "one ol holding one nested ul (BL-943)" || fail "list tags (BL-943): $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+has() { # has <name> <file> <exact multi-line substring>
+  python3 -c 'import sys; sys.exit(sys.argv[1] not in open(sys.argv[2]).read())' "$3" "$2" && pass "$1" || fail "$1: missing [$3]"
+}
+has "txt: sub-items indented under item 2, item 3 keeps its number (BL-943)" "$CT" $'2. dos\n   - sub a\n   - sub b sigue b\n3. tres'
+conv nestol 'S' $'- a\n  1. a one\n  2. a two\n- b'
+expect "nested ol inside an ul item (BL-943)" "$CH" '>a<ol style="margin:4px 0 0 0;padding-left:24px;">'
+expect "nested ol closes before sibling b (BL-943)" "$CH" '</ol></li><li style="margin:0 0 4px 0;">b</li></ul>'
+conv jitter 'S' $'1. a\n 2. b\n3. c'
+has "1-space jitter stays a sibling (BL-943 review)" "$CT" $'1. a\n2. b\n3. c'
+[[ "$(grep -o '<[ou]l ' "$CH" | wc -l | tr -d ' ')" == 1 ]] && pass "jitter: one list, no nesting" || fail "jitter nests: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+conv tabs 'S' $'1. a\n\t- x\n    - y\n2. b'
+has "tab and 4 spaces are the same level (BL-943 review)" "$CT" $'1. a\n   - x\n   - y\n2. b'
+conv kinds 'S' $'1. a\n    - x\n  1. y\n2. b'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 2 && "$(grep -o '<ul ' "$CH" | wc -l | tr -d ' ')" == 1 ]] \
+  && pass "a sub-list that switches marker starts its own list (BL-943 review)" || fail "marker switch: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
+has "marker switch: nested ul then nested ol, item 2 keeps its number" "$CT" $'1. a\n   - x\n   1. y\n2. b'
+conv tabtext 'S' $'1. a\tb\n   - x\n2. b\tc\n3. d'
+has "a tab inside item text never changes nesting (BL-943 review r2)" "$CT" $'1. a\tb\n   - x\n2. b\tc\n3. d'
+[[ "$(grep -o '<ol ' "$CH" | wc -l | tr -d ' ')" == 1 ]] && pass "tabtext: one ol" || fail "tabtext: $(grep -o '<[ou]l ' "$CH" | tr '\n' ' ')"
 conv br 'S' $'Saludos,\nAna Perez'
 expect "sign-off hard break html (M4)" "$CH" "${P}Saludos,<br>Ana Perez</p>"
 expect "sign-off newline txt (M4)" "$CT" $'Saludos,\nAna Perez'

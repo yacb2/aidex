@@ -72,6 +72,57 @@ HEADING = re.compile(r'#{1,6} ')
 ITEM = re.compile(r'\s*([-*]|\d+[.)]) ')
 
 
+def indent(ln):
+    return len(ln[:len(ln) - len(ln.lstrip(' \t'))].expandtabs(4))   # leading whitespace only
+
+
+def kind_of(ln):
+    return 'ul' if re.match(r'\s*[-*] ', ln) else 'ol'
+
+
+def list_block(lines, i, top=False):
+    """((kind, items), next i) for the list starting at lines[i]; an item is [text, [sublists]].
+    An item line indented 2+ columns deeper than the list's own nests inside the item above it
+    (BL-943); 1 column is jitter and stays a sibling. A nested list ends at an item indented
+    less than its own or with the other marker kind; the top-level list keeps both, as before."""
+    base, kind = indent(lines[i]), kind_of(lines[i])
+    items = []
+    while i < len(lines):
+        ln = lines[i]
+        if ITEM.match(ln) and items and indent(ln) >= base + 2:
+            (k, sub), i = list_block(lines, i)
+            subs = items[-1][1]
+            if subs and subs[-1][0] == k:
+                subs[-1][1].extend(sub)
+            else:
+                subs.append((k, sub))
+            continue
+        if ITEM.match(ln) and (top or (indent(ln) >= base and kind_of(ln) == kind)):
+            items.append([ITEM.sub('', ln, count=1), []])
+        elif ln.strip() and ln[0] in ' \t' and items and not ITEM.match(ln):
+            items[-1][0] += ' ' + ln.strip()
+        else:
+            break
+        i += 1
+    return (kind, items), i
+
+
+def list_html(kind, items, nested=False):
+    margin = '4px 0 0 0' if nested else '0 0 12px 0'
+    li = ''.join(f'<li style="margin:0 0 4px 0;">{inline(x)}'
+                 + ''.join(list_html(k, sub, nested=True) for k, sub in subs) + '</li>'
+                 for x, subs in items)
+    return f'<{kind} style="margin:{margin};padding-left:24px;">{li}</{kind}>'
+
+
+def list_txt(kind, items, depth=0):
+    out = []
+    for n, (x, subs) in enumerate(items, 1):
+        out.append('   ' * depth + (f'{n}. ' if kind == 'ol' else '- ') + plain(x))
+        out += [list_txt(k, sub, depth + 1) for k, sub in subs]
+    return '\n'.join(out)
+
+
 def blocks(body):
     """Yield ('p'|'h'|'ul'|'ol'|'table'|'pre', payload) from the markdown subset."""
     lines = body.splitlines()
@@ -100,17 +151,8 @@ def blocks(body):
                 rows.append(cells(lines[i]))
                 i += 1
             yield 'table', (head, rows)
-        elif re.match(r'\s*[-*] ', ln) or re.match(r'\s*\d+[.)] ', ln):
-            kind = 'ul' if re.match(r'\s*[-*] ', ln) else 'ol'
-            items = []
-            while i < len(lines):
-                if ITEM.match(lines[i]):
-                    items.append(ITEM.sub('', lines[i], count=1))
-                elif lines[i].strip() and lines[i][0] in ' \t' and items:
-                    items[-1] += ' ' + lines[i].strip()
-                else:
-                    break
-                i += 1
+        elif ITEM.match(ln):
+            (kind, items), i = list_block(lines, i, top=True)
             yield kind, items
         else:
             buf = [ln.strip()]
@@ -134,9 +176,8 @@ def render(body):
             h.append(f'<h{p[0]} style="margin:0 0 10px 0;font-size:{size}pt;font-weight:bold;">{inline(p[1])}</h{p[0]}>')
             t.append(plain(p[1]).upper() if p[0] == 1 else plain(p[1]))
         elif kind in ('ul', 'ol'):
-            li = ''.join(f'<li style="margin:0 0 4px 0;">{inline(x)}</li>' for x in p)
-            h.append(f'<{kind} style="margin:0 0 12px 0;padding-left:24px;">{li}</{kind}>')
-            t.append('\n'.join((f'{n}. ' if kind == 'ol' else '- ') + plain(x) for n, x in enumerate(p, 1)))
+            h.append(list_html(kind, p))
+            t.append(list_txt(kind, p))
         elif kind == 'table':
             head, rows = p
             th = ''.join(f'<th style="{TD}background:#f1f1f1;font-weight:bold;">{inline(c)}</th>' for c in head)
