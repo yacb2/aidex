@@ -347,7 +347,7 @@ tagged vocabulary, and appends `Todavía no` as the last choice of every option 
 | An item with **no option group** still gets the row | The v15 cost is gone; such an item has no "not now" though, because that choice lives in a group. |
 
 Ticking pastes the fixed markers — `[explain-state]`, `[explain-options]`, `[explain-why]`,
-`[explain-simpler]`, `[question]`, `[reframe]`, `[show-me]`, `[more-examples]`, `[investigate]`, `[go-deep]` (the "Verify before executing" checkbox beside the options, outside the menu) and `[not-now]` — under that
+`[explain-simpler]`, `[question]`, `[reframe]`, `[show-me]`, `[more-examples]`, `[investigate]`, `[go-deep]` (the "Go deeper: verify before executing" checkbox beside the options, outside the menu) and `[not-now]` — under that
 item's id, and asking counts as a response rather than a blank. An option ticked with any
 of the asks beside it pastes with a `[provisional]` qualifier and carries a line saying so
 on the page; what that state means is *What a chosen option MEANS when an ask sits beside

@@ -5882,12 +5882,12 @@ tg="$(run 'phase=godeep')"
 [[ "$tg" == *GODEEP* ]] || fail "BL-957: the go-deep phase did not run: $tg"
 [[ "$tg" == *"BOX=1"* && "$tg" == *"INMENU=0"* ]] \
   || fail "BL-957: no 'verify before executing' checkbox on an item with options, or it sits inside the 'before answering' menu: $tg"
-[[ "$tg" == *"LABEL=Verifica antes de ejecutar"* && "$tg" == *"TITLE=long"* ]] \
-  || fail "BL-957: the checkbox label is not 'Verifica antes de ejecutar' with an explanatory title: $tg"
+[[ "$tg" == *"LABEL=Profundiza: verifica antes de ejecutar"* && "$tg" == *"TITLE=long"* ]] \
+  || fail "BL-957: the checkbox label is not 'Profundiza: verifica antes de ejecutar' (owner 2026-12-08) with an explanatory title: $tg"
 [[ "$tg" == *"ONQ2=0"* && "$tg" == *"ONQ0=0"* && "$tg" == *"ONNOTES=0"* ]] \
   || fail "BL-957: the checkbox appears on an optionless, decided or general-notes item: $tg"
-[[ "$tg" == *"INVMENU=1"* && "$tg" == *"INVLABEL=Investiga antes de recomendarme"* ]] \
-  || fail "BL-957: the menu has no 'Investiga antes de recomendarme' entry: $tg"
+[[ "$tg" == *"INVMENU=1"* && "$tg" == *"INVLABEL=Investiga más"* ]] \
+  || fail "BL-957: the menu has no 'Investiga más' entry (owner 2026-12-08): $tg"
 [[ "$tg" == *"PROVAFTER=1"* ]] \
   || fail "BL-957: the provisional line is not right after the ask menu (it must not land between the options and the verify box): $tg"
 [[ "$tg" == *"PROV0=0"* && "$tg" == *"PROV1=1"* ]] \

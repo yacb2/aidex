@@ -15,7 +15,7 @@ saying some form of "I do not understand this task" — the owner's words were *
 dando contexto asumiendo que conozco qué es lo que está y qué es lo que no está"*.
 
 So every open item carries an injected **ask row** (`.kit-ask`, kit v18, BL-381; the page-defect chip left it for a button, LOOP-008 Q10) under its answer: one line, "Antes de responder necesito…", with
-nine checkboxes (`[investigate]` since BL-957), and a tenth control of its own beside the options, outside the menu: the checkbox "Verifica antes de ejecutar" / "Verify before executing" (`.kit-verify`, `[go-deep]`). Ticking any of them pastes a fixed marker as a mark under that item's
+nine checkboxes (`[investigate]` since BL-957), and a tenth control of its own beside the options, outside the menu: the checkbox "Profundiza: verifica antes de ejecutar" / "Go deeper: verify before executing" (`.kit-verify`, `[go-deep]`). Ticking any of them pastes a fixed marker as a mark under that item's
 id, and **which** markers is the whole point:
 
 | Marker | What it asks for | What the rewrite owes | Gate |
