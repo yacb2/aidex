@@ -16,6 +16,8 @@
 # Run with: bash skills/artifact/tests/test-title-work-id.sh
 
 set -uo pipefail
+# The owner's reply-url config must not leak into the pages this test builds.
+export XDG_CONFIG_HOME=/nonexistent-aidex-test-config; unset AIDEX_REPLY_URL
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 BUILD="$HERE/../scripts/spec_build.py"

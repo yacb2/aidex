@@ -2434,6 +2434,10 @@ def build(spec_text, lang=None, base_dir=".", page=None, warnings=None):
             if node.attrs.get("work-id", "").strip():
                 head.append('<meta name="work-id" content="%s">'
                             % esc(node.attrs["work-id"].strip()))
+                reply_url = configured_reply_url()
+                if reply_url:
+                    head.append('<meta name="reply-url" content="%s">'
+                                % esc(reply_url))
             visual = node.attrs.get("visual", "").strip()
             if visual:
                 head.append('<meta name="consult-visual" content="%s">'
@@ -2528,6 +2532,37 @@ def build(spec_text, lang=None, base_dir=".", page=None, warnings=None):
                 "in the declared language, or declare the one it is written in"
                 % (declared, "en" if declared == "es" else "es", es, en))
     return page
+
+
+REPLY_URL_OK = re.compile(r"^[a-z][a-z0-9+.-]*://[A-Za-z0-9._~/-]*\Z")
+
+
+def configured_reply_url():
+    """The URL the page's "send to the session" button opens, or "".
+
+    `AIDEX_REPLY_URL` when set and non-empty, else the first line of
+    `${XDG_CONFIG_HOME:-$HOME/.config}/aidex/reply-url`. A value outside
+    REPLY_URL_OK (no query, no quotes: it lands in an attribute and the page
+    appends its own parameters) is dropped with one warning on stderr."""
+    url = os.environ.get("AIDEX_REPLY_URL", "")
+    if not url:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+            os.path.expanduser("~"), ".config")
+        try:
+            with open(os.path.join(base, "aidex", "reply-url"),
+                      encoding="utf-8") as fh:
+                url = fh.readline().strip()
+        except OSError:
+            return ""
+        except UnicodeDecodeError:
+            print("warning: reply-url ignored: the config file is not UTF-8",
+                  file=sys.stderr)
+            return ""
+    if url and not REPLY_URL_OK.match(url):
+        print("warning: reply-url ignored: %r is not scheme://path with only "
+              "[A-Za-z0-9._~/-] after it" % url, file=sys.stderr)
+        return ""
+    return url
 
 
 def with_work_id(wid, title):

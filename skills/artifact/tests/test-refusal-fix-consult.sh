@@ -7,6 +7,8 @@
 #
 # Layer: integration over the real spec_build.py and check-artifact.sh.
 set -uo pipefail
+# The owner's reply-url config must not leak into the pages this test builds.
+export XDG_CONFIG_HOME=/nonexistent-aidex-test-config; unset AIDEX_REPLY_URL
 
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$SKILL/scripts/check-artifact.sh"

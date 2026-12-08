@@ -520,6 +520,59 @@ save "$TMP/gds3" '### Q1 · Q1
 [[ "$(printf '%s\n' "$out" | grep -c 'Q1 \[go-deep\]')" == 1 ]] \
   && ok "BL-957: an unstacked go-deep prints once" || fail "BL-957: duplicate go-deep line: $out"
 
+# BL-956: every copied reply starts with `# <page title>` and a blank line. Each reply
+# reader must give the same duties and blocks with the line as without it.
+norm() { sed "s#$TMP/[a-z0-9]*/#DIR/#g"; }
+TITLED_BODIES=(
+'### Q1 · Q1
+
+- [go-deep]
+
+### Q2 · Q2
+
+- [investigate]
+'
+"$ES"
+'## G · Bloque
+
+### Q1 · Uno
+
+- Opcion A
+
+nota larga
+
+## Aceptadas
+
+- Q9 · Nueve: Opcion
+')
+n=0
+for body in "${TITLED_BODIES[@]}"; do
+  n=$((n + 1))
+  save "$TMP/plain$n" "$body"; plain_out="$(printf '%s' "$out" | norm)"
+  save "$TMP/titled$n" "$(printf '# BL-956 · A page title\n\n%s' "$body")"; titled_out="$(printf '%s' "$out" | norm)"
+  [[ "$plain_out" == "$titled_out" && -n "$titled_out" ]] \
+    && ok "BL-956: save-reply prints the same with the title line (reply $n)" \
+    || fail "BL-956: the title line changed save-reply's output (reply $n): plain=[$plain_out] titled=[$titled_out]"
+  if python3 - "$SKILL" "$body" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts/dash")
+import check_artifact as ca
+body = sys.argv[2]
+titled = "# BL-956 \u00b7 A page title\n\n" + body
+assert ca.marker_duties_of(titled) == ca.marker_duties_of(body)
+PY
+  then ok "BL-956: marker_duties_of is unchanged by the title line (reply $n)"
+  else fail "BL-956: marker_duties_of read the title line as part of a block (reply $n)"; fi
+done
+# The title line is no block: a title that looks like an item head still opens no item.
+if python3 - "$SKILL" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts/dash")
+import check_artifact as ca
+assert ca.marker_duties_of("# BL-956 \u00b7 Q1 [go-deep]\n\n- [show-me]\n") == []
+PY
+then ok "BL-956: a bare title line carries no duty"; else fail "BL-956: a title line was read as a duty"; fi
+
 echo
 [[ $failures -eq 0 ]] && { echo "test-save-reply-gallery-duties: PASS"; exit 0; }
 echo "test-save-reply-gallery-duties: $failures FAIL"; exit 1

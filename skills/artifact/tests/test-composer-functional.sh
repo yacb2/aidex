@@ -18,6 +18,8 @@
 # If no Chrome/Chromium binary exists the test SKIPS — loudly, so the omission
 # is visible in the runner's output rather than indistinguishable from a pass.
 set -uo pipefail
+# The owner's reply-url config must not leak into the pages this test builds.
+export XDG_CONFIG_HOME=/nonexistent-aidex-test-config; unset AIDEX_REPLY_URL
 
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WRAP="$SKILL/scripts/wrap-report.sh"
@@ -1857,7 +1859,7 @@ t="$(run 'phase=notes')"
 [[ "$t" == *"en blanco: notes"* ]] \
   && fail "C: the general-notes box was listed as a blank answer: $t"
 # The other direction: notes-only is still something to send.
-[[ "$t" == *"ONLYNOTES=### notes · General notes  something that fits no question"* ]] \
+[[ "$t" == *"ONLYNOTES=# probe  ### notes · General notes  something that fits no question"* ]] \
   || fail "C: a page whose only filled box is the general notes had nothing to copy: $t"
 
 # ---- A settled decision is SHOWN, never re-asked ---------------------------
@@ -2114,7 +2116,7 @@ td="$(run 'phase=alldecided')"
   || fail "BL-373: the rail lists nothing at all, so the RAILQ assertion above proves nothing: $td"
 [[ "$td" == *"NOTESDIS=0"* ]] \
   || fail "BL-341: the general-notes box was sealed along with the decided questions: $td"
-[[ "$td" == *"NOTESEND=### notes · General notes  the notes box still takes an answer"* ]] \
+[[ "$td" == *"NOTESEND=# probe  ### notes · General notes  the notes box still takes an answer"* ]] \
   || fail "BL-341: the notes typed on an all-decided page did not reach the paste: $td"
 
 # The other language, because the string is chrome and the kit ships to projects
@@ -3192,7 +3194,7 @@ tg="$(CHROME_WINDOW=1280,900 grun 'phase=gfilter')"
   || fail "the filter toolbar carries a form control — the composer pastes those, so how the reader was LOOKING at the page would travel as part of their answer: $tg"
 [[ "$tg" == *"SAME=1"* ]] \
   || fail "a filtered page pastes different text from an unfiltered one: $tg"
-[[ "$tg" == *"PASTE=## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "the row's verdict and notes did not reach the paste, so the identity assertion above proves nothing: $tg"
 [[ "$tg" == *"REACHED=dark-desktop"* ]] \
   || fail "the arrows skipped a filtered-out tile — a filter is a viewing aid, not a change to what is being judged: $tg"
@@ -3222,7 +3224,7 @@ tg="$(grun 'phase=grecall')"
   || fail "the filter did not survive the reload — it is stored per block under the kit's path-keyed scheme: $tg"
 [[ "$tg" == *"PRESSED=light,mobile"* ]] \
   || fail "the restored filter is not reflected in the toolbar, so the reader cannot see what is hidden: $tg"
-[[ "$tg" == *"PASTE=## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "a restored filter changed what the page pastes: $tg"
 
 # Blocks with no id share no filter: before, both were stored under the empty
@@ -3270,7 +3272,7 @@ tg="$(grun 'phase=gcompare')"
   || fail "the compare slider sits inside a consult-item, where the composer would read it: $tg"
 [[ "$tg" == *"SAME=1"* ]] \
   || fail "a paste taken with compare on and the slider moved differs from one taken without them: $tg"
-[[ "$tg" == *"PASTE=## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "the row's verdict and notes did not reach the compare paste, so its identity proves nothing: $tg"
 [[ "$tg" == *"FRESH=off/50"* ]] \
   || fail "a fresh open did not reset compare to off and the slider to the middle: $tg"
@@ -3316,7 +3318,7 @@ tg="$(mrun "$GPAGE_M" 'phase=gmarks')"
   || fail "C-c07: opening a mark whose tile name carries a quote threw in the click handler (the tile must not be put into a CSS selector): $tg"
 [[ "$tg" == *"CHAN=hidden"* ]] \
   || fail "the composer did not give the tiled row one hidden kit-marks textarea: $tg"
-[[ "$tg" == *"PLAIN=## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien|"* ]] \
+[[ "$tg" == *"PLAIN=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien|"* ]] \
   || fail "a row with no marks no longer pastes what Phase 3 pasted (identity): $tg"
 [[ "$tg" == *"SUB=/nonote"* ]] \
   || fail "a drag under 4 px created a mark or opened the note dialog: $tg"
@@ -3338,7 +3340,7 @@ tg="$(mrun "$GPAGE_M" 'phase=gmarks')"
   || fail "the grid tile does not carry an overlay per mark: $tg"
 b64="$(grep -oE 'data-paste="[^"]*"' "$TMP/gdom-m.html" | sed -n 1p | sed -E 's/^data-paste="(.*)"$/\1/')"
 printf '%s' "$b64" | base64 -d > "$TMP/gmarks-paste.txt" 2>/dev/null
-printf '%s\n' '## E · The matrix' '' '### audit-with-data · audit · with-data' '' '- Needs changes' '' \
+printf '%s\n' '# gallery' '' '## E · The matrix' '' '### audit-with-data · audit · with-data' '' '- Needs changes' '' \
   'la fila se ve bien' '' \
   '[mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title' \
   '[mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut' > "$TMP/gmarks-want.txt"
@@ -3351,7 +3353,7 @@ cmp -s "$TMP/gmarks-paste.txt" "$TMP/gmarks-want.txt" \
 tg="$(mrun "$GPAGE_M" 'phase=gmrecall')"
 [[ "$tg" == *"GMRECALL|TILE=2"* && "$tg" == *"DLG=2"* ]] \
   || fail "the marks did not survive a reload (grid overlay and dialog overlay): $tg"
-[[ "$tg" == *"PASTE=## E · The matrix  ### audit-with-data · audit · with-data  - Needs changes  la fila se ve bien  [mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title [mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut"* ]] \
+[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Needs changes  la fila se ve bien  [mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title [mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut"* ]] \
   || fail "the restored marks do not paste: $tg"
 
 # The edges of drawing: degenerate drags, reversed drags, clamping on the far
@@ -4625,7 +4627,7 @@ tp="$(grep -oE '<title>[^<]*</title>' "$PRP/dom.html" | sed -n 1p)"
   || fail "BL-711: a proposal (data-decided + data-proposal) must carry the same injected controls as an open item (ask row, clear, defect, other/not-now): $tp"
 [[ "${BASH_REMATCH[3]}" == "${BASH_REMATCH[4]}" ]] \
   || fail "BL-711: a proposal's unpicked option is drawn differently from an open item's (dimmed / default cursor reads as disabled): $tp"
-[[ "$tp" == *"|ASKREPLY=## G1"*"### P2 · Segunda propuesta  - [explain-state]  ## G3"* ]] \
+[[ "$tp" == *"|ASKREPLY=# "*"  ## G1"*"### P2 · Segunda propuesta  - [explain-state]  ## G3"* ]] \
   || fail "BL-711: an ask chip ticked on an untouched proposal did not reach the copied reply: $tp"
 [[ "$tp" == *"|ASKS=0/1|"* ]] \
   || fail "BL-693: an item marked data-asks-nothing must get no ask chips while a normal open item gets its row (want ASKS=0/1): $tp"
@@ -4856,7 +4858,7 @@ CHROME_WINDOW=1280,900 chrome_dump "$L700/dom.html" "file://$TMP/reports/l700.ht
 tl="$(grep -oE '<title>[^<]*</title>' "$L700/dom.html" | sed -n 1p)"
 [[ "$tl" == *"|LIVE=1|PRE=Si|"* ]] \
   || fail "BL-700: a proposal's radios must be live with the proposed option pre-selected (want LIVE=1|PRE=Si): $tl"
-[[ "$tl" == *"|R0=## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STAT0=2 puntos decididos aceptados tal cual|"* ]] \
+[[ "$tl" == *"|R0=# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STAT0=2 puntos decididos aceptados tal cual|"* ]] \
   || fail "BL-700: an untouched proposal must be sent as accepted, one line in the trailing section and no block (want R0=## Decidido sin corrección ... and '2 puntos decididos aceptados tal cual'): $tl"
 [[ "$tl" == *"|H1=1|"* && "$tl" == *"|R1="*"### P1"*"- No"* && "$tl" != *"|R1="*"### P2"* ]] \
   || fail "BL-700: a changed selection on a proposal must reach the reply as '### P1' with '- No' (and not P2), and read as answered: $tl"
@@ -4865,7 +4867,7 @@ r1f="$(sed -nE 's/.*\|R1=(.*)\|H2=.*/\1/p' <<<"$tl")"
   || fail "BL-700: a touched proposal must not ALSO be listed in the accepted section (want no '- P1 · ' line in R1, only '- P2 · '): $r1f"
 [[ "$tl" == *"|STATCH="*"1 corrección lista para copiar|"* ]] \
   || fail "BL-700: a changed selection must count as a correction in the status line: $tl"
-[[ "$tl" == *"|H2=0|"* && "$tl" == *"|R2=## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STATBACK=2 puntos decididos aceptados tal cual|"* ]] \
+[[ "$tl" == *"|H2=0|"* && "$tl" == *"|R2=# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STATBACK=2 puntos decididos aceptados tal cual|"* ]] \
   || fail "BL-700: changing back to the proposed option must return the item to the unchanged case (accepted, no block of its own): $tl"
 # Reload on the same profile: the changed selection comes back as a change; the baseline is not an answer.
 CHROME_WINDOW=1280,900 chrome_dump "$L700/dom2.html" "file://$TMP/reports/l700.html?phase=reload" 45 || true
@@ -4906,7 +4908,7 @@ CHROME_WINDOW=1280,900 chrome_dump "$L700/dom7.html" "file://$TMP/reports/l700.h
 tl7="$(grep -oE '<title>[^<]*</title>' "$L700/dom7.html" | sed -n 1p)"
 [[ "$tl7" == *"|RPROV="*"- No [provisional]"*"|PROVLINE=1|"* ]] \
   || fail "BL-711: a proposal with a changed pick plus an ask must paste '- No [provisional]' and show the provisional line like an open item: $tl7"
-[[ "$tl7" == *"|CLR=Si//0/## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* ]] \
+[[ "$tl7" == *"|CLR=Si//0/# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* ]] \
   || fail "BL-711: Clear on a changed proposal must return it to the proposed Si with an empty note, unanswered, accepted again (want CLR=Si//0/ and both in the trailing section): $tl7"
 [[ "$tl7" == *"|DEF=0/"*"#### "*"se ve mal"* ]] \
   || fail "BL-711: a defect report alone on a proposal must travel in the reply but not make the item answered (want DEF=0/ with the #### block): $tl7"
@@ -4945,10 +4947,10 @@ ta="$(grep -oE '<title>[^<]*</title>' "$ACC/dom.html" | sed -n 1p)"
 unq() { python3 -c 'import sys, urllib.parse; sys.stdout.write(urllib.parse.unquote(sys.argv[1]))' "$1"; }
 [[ "$ta" =~ \|R0=([^|]*)\|R1=([^|]*)\| ]] && acc_r0="$(unq "${BASH_REMATCH[1]}")" && acc_r1="$(unq "${BASH_REMATCH[2]}")" \
   || { acc_r0=""; acc_r1=""; }
-want_r0=$'## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla\n- Q2 · Dónde vive el ledger: En un archivo aparte'
+want_r0=$'# acc\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla\n- Q2 · Dónde vive el ledger: En un archivo aparte'
 [[ "$acc_r0" == "$want_r0" ]] \
   || fail "accepted proposals: with every proposal untouched, Copy must paste one trailing section naming each id and its proposed option (want '$want_r0'): got '$acc_r0' ($ta)"
-want_r1=$'## G1 · Ya decidido en esta ronda\n\n### Q2 · Dónde vive el ledger\n\nmejor en el spec\n\n### notes · Notas generales\n\nnota general\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla'
+want_r1=$'# acc\n\n## G1 · Ya decidido en esta ronda\n\n### Q2 · Dónde vive el ledger\n\nmejor en el spec\n\n### notes · Notas generales\n\nnota general\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla'
 [[ "$acc_r1" == "$want_r1" ]] \
   || fail "accepted proposals: a touched proposal keeps its own block and leaves the section, which comes last, after the general notes (want '$want_r1'): got '$acc_r1'"
 [[ "$ta" == *"|S0=2 puntos decididos aceptados tal cual|S0C=2 copiada(s)"* && "$ta" == *"|S1=1 punto decidido aceptado tal cual · 1 corrección lista para copiar|"* ]] \
@@ -5130,22 +5132,22 @@ CHROME_WINDOW=1280,900 chrome_dump "$L701/dom.html" "file://$TMP/reports/l701.ht
 t1="$(grep -oE '<title>[^<]*</title>' "$L701/dom.html" | sed -n 1p)"
 [[ "$t1" == *"|R0=NONE|RBLANK=NONE|"* ]] \
   || fail "BL-701: empty and whitespace-only block notes must add nothing (want R0=NONE|RBLANK=NONE): $t1"
-[[ "$t1" == *"|RONLY=## G1 · Uno~~nota uno|"* ]] \
+[[ "$t1" == *"|RONLY=# l701~~## G1 · Uno~~nota uno|"* ]] \
   || fail "BL-701: a block note with no answered item must still be sendable, under the block's heading and with no ### block (want 'RONLY=## G1 · Uno~~nota uno'): $t1"
-[[ "$t1" == *"|RBOTH=## G1 · Uno~~nota uno~~## G2 · Dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
+[[ "$t1" == *"|RBOTH=# l701~~## G1 · Uno~~nota uno~~## G2 · Dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
   || fail "BL-701: a note-only block and an answered block must come out in page order, the empty G2 note adding nothing: $t1"
-[[ "$t1" == *"|RALL=## G1 · Uno~~nota uno~~### Q1 · Pregunta Q1~~- Si~~## G2 · Dos~~nota dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
+[[ "$t1" == *"|RALL=# l701~~## G1 · Uno~~nota uno~~### Q1 · Pregunta Q1~~- Si~~## G2 · Dos~~nota dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
   || fail "BL-701: a block note must sit under its '## ' heading, before that block's '### ' items: $t1"
 # Reload: the notes come back from storage and are copied again.
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom2.html" "file://$TMP/reports/l701.html?phase=reload" 45 || true
 t2="$(grep -oE '<title>[^<]*</title>' "$L701/dom2.html" | sed -n 1p)"
-[[ "$t2" == *"|G1=nota uno|G2=nota dos|"* && "$t2" == *"|REPLY=## G1 · Uno~~nota uno~~### Q1"*"## G2 · Dos~~nota dos~~### Q2"* ]] \
+[[ "$t2" == *"|G1=nota uno|G2=nota dos|"* && "$t2" == *"|REPLY=# l701~~## G1 · Uno~~nota uno~~### Q1"*"## G2 · Dos~~nota dos~~### Q2"* ]] \
   || fail "BL-701: block notes must survive a reload and reach the reply again: $t2"
 # Same-tab reload: the browser restored the text into the box before the composer ran, nothing in storage.
 rm -rf "$TMP/profile"
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom3.html" "file://$TMP/reports/l701.html?phase=formrestore" 45 || true
 t3="$(grep -oE '<title>[^<]*</title>' "$L701/dom3.html" | sed -n 1p)"
-[[ "$t3" == *"|G2=del navegador|"* && "$t3" == *"|REPLY=## G2 · Dos~~del navegador|"* ]] \
+[[ "$t3" == *"|G2=del navegador|"* && "$t3" == *"|REPLY=# l701~~## G2 · Dos~~del navegador|"* ]] \
   || fail "BL-701: a note the browser restored into the box before the composer ran is the reader's own and must be copied: $t3"
 # A later round: a note already SENT is not handed back, an unsent one is.
 rm -rf "$TMP/profile"
@@ -5175,7 +5177,7 @@ bash "$WRAP" --title "l701p" --lang es --out "$TMP/reports/l701p.html" < "$L701/
 rm -rf "$TMP/profile"
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom9.html" "file://$TMP/reports/l701p.html?phase=partial" 45 || true
 t9="$(grep -oE '<title>[^<]*</title>' "$L701/dom9.html" | sed -n 1p)"
-[[ "$t9" == *"|G1=viva|"* && "$t9" == *"|G1OFF=0|"* && "$t9" == *"|REPLY=## G1 · Uno~~viva"* ]] \
+[[ "$t9" == *"|G1=viva|"* && "$t9" == *"|G1OFF=0|"* && "$t9" == *"|REPLY=# l701p~~## G1 · Uno~~viva"* ]] \
   || fail "BL-701: a block with one settled and one open item is still asked: its stored note must be restored and pasted (want G1=viva, '## G1 · Uno~~viva'): $t9"
 [[ "$t1" == *"|LAB=2|"* ]] \
   || fail "BL-701: each block's notes box carries a visible label (want LAB=2): $t1"
@@ -5899,6 +5901,258 @@ tg="$(run 'phase=godeep')"
 tg="$(run 'phase=godeepback')"
 [[ "$tg" == *"TICKED=1"* && "$tg" == *"PROV=1"* ]] \
   || fail "BL-957: the go-deep tick did not survive the reload like an ask chip: $tg"
+
+# BL-956: the title line of every copy, and "send to the session" with screenshots. The
+# harness runs on load, stubs the clipboard and records anchors in a capture-phase click
+# listener (a non-http anchor is recorded and cancelled: no navigation, no download), so the
+# shipped composer carries no test-only branch. Image conversion decodes off the main thread
+# in real time and --dump-dom fires at `load`, so the page holds `load` open with an async
+# script served slowly by a throwaway local server (virtual time races ahead of the decode).
+# The pages read no owner config: the builder is not involved here (wrap-report takes the body as is).
+python3 -c '
+import http.server, sys, time
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        time.sleep(int(self.path.rsplit("=", 1)[-1]))
+        self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.end_headers()
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1], "w").write(str(srv.server_address[1]))
+srv.serve_forever()' "$TMP/hold.port" >/dev/null 2>&1 &
+HOLD_PID=$!
+trap '[[ -n "$CHROME_PID" ]] && kill -9 -- "-$CHROME_PID" 2>/dev/null; kill "$HOLD_PID" 2>/dev/null; rm -rf "$TMP"' EXIT
+for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "$TMP/hold.port" ]] && break; sleep 0.3; done
+HOLD_PORT="$(cat "$TMP/hold.port" 2>/dev/null)"
+
+write_body "$Q1_V1"
+sed 's|<h1>Persistence probe</h1>|<h1>BL-956 · Persistence probe</h1>|' "$TMP/body.html" > "$TMP/b956-plain.html"
+{ printf '<meta name="work-id" content="BL-956">\n<meta name="reply-url" content="hammerspoon://aidexreply">\n'; cat "$TMP/b956-plain.html"; } > "$TMP/b956-meta.html"
+cat > "$TMP/b956-script.html" <<'HTML'
+<script>
+window.addEventListener('DOMContentLoaded', async function () {
+  var rec = [], blobs = [], cap = '', T0 = document.title, t0 = Date.now();
+  var oc = URL.createObjectURL;
+  URL.createObjectURL = function (b) { blobs.push(b.type); return oc.call(URL, b); };
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a');
+    if (a && a.href && !/^(https?|file):/.test(a.href)) { rec.push({ href: a.href, dl: a.getAttribute('download') }); e.preventDefault(); }
+  }, true);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: function (s) { cap = s; return Promise.resolve(); } } });
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var q1 = document.querySelector('[data-id="Q1"] textarea');
+  var notes = document.querySelector('.consult-notes textarea');
+  var typed = function (ta, v) { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); };
+  var paste = function (ta, file, text) {
+    var dt = new DataTransfer();
+    if (file) dt.items.add(file);
+    if (text) dt.setData('text/plain', text);
+    var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    ta.dispatchEvent(ev);
+    return ev.defaultPrevented ? 1 : 0;
+  };
+  var png = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' });
+  var cv = document.createElement('canvas'); cv.width = 4; cv.height = 4;
+  cv.getContext('2d').fillRect(0, 0, 4, 4);
+  var jpg = await new Promise(function (r) { cv.toBlob(r, 'image/jpeg'); });
+  document.querySelector('[data-id="Q1"] input[data-label="Option A"]').click();
+  typed(q1, 'ñandú é');
+  var send = document.getElementById('consult-send'), sendEnd = document.getElementById('consult-send-end');
+  /* One click per bar, back to back: the second must be ignored (BL-956 F3). */
+  if (send) { send.click(); sendEnd.click(); }
+  await wait(50);
+  var proto = function () { return rec.filter(function (r) { return !r.dl; }).length; };
+  var dbl = proto();
+  var first = { cap: cap, href: rec.length ? rec[0].href : '' };
+  var textPaste = paste(q1, null, 'plain text');
+  /* A paste with text AND an image (an office suite puts both) is a text paste (F1). */
+  var q1Before = q1.value, dlBefore = rec.length;
+  var tw = paste(q1, png, 'texto de Word');
+  await wait(100);
+  var twSame = q1.value === q1Before && rec.length === dlBefore ? 1 : 0;
+  var p1 = paste(q1, png), p1b = paste(q1, png);
+  var p2 = paste(notes, new File([jpg], 'b.jpg', { type: 'image/jpeg' }));
+  var q2 = document.querySelector('[data-id="Q2"] textarea');
+  var ddt = new DataTransfer(); ddt.items.add(png);
+  var dragEv = function (type) {
+    var e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: ddt });
+    q2.dispatchEvent(e);
+    return e.defaultPrevented ? 1 : 0;
+  };
+  var over = dragEv('dragover'), dropped = dragEv('drop');
+  var loose = document.createElement('textarea');   /* a reply box that belongs to no item */
+  document.body.appendChild(loose);
+  var p3 = paste(loose, png);
+  while (send && !notes.value && Date.now() - t0 < 4000) await wait(50);   /* the JPEG decodes in real time */
+  var dls0 = function () { return rec.filter(function (r) { return r.dl; })[0].dl; };
+  var q1v = q1.value;
+  /* References that are not this page's screenshots, a duplicate, a title and a space inside the parens (F4). */
+  var dir = decodeURIComponent(location.pathname).replace(/\/[^/]*$/, '');
+  var stem = decodeURIComponent(location.pathname).split('/').pop().replace(/\.html$/, '');
+  var pre = dir + '/' + stem + '-assets/respuestas/';
+  if (send) typed(q1, q1.value + '![captura](' + pre + dls0() + ')\n'
+    + '![captura](' + pre + stem + '-Q1-20200101-000001.png "titulo")\n'
+    + '![captura](' + pre + stem + '-Q1-20200101-000002.png )\n'
+    + '![captura](/elsewhere/' + stem + '-assets/respuestas/' + stem + '-Q9-20200101-000003.png)\n'
+    + '![x](/elsewhere/x-assets/respuestas/x-2.png)\n');
+  if (send) await wait(1700);   /* the cooldown after the first send */
+  var before = rec.length;
+  if (send) send.click();
+  await wait(100);
+  var last = rec.length > before ? rec[rec.length - 1] : { href: '' };
+  var u = last.href ? new URL(last.href) : null;
+  var f1 = first.href ? new URL(first.href) : null;
+  var dls = rec.filter(function (r) { return r.dl; }).map(function (r) { return r.dl; });
+  var statusSent = document.getElementById('consult-status').textContent.replace(/[|<>]/g, ' ');
+  /* A rejected clipboard write must not navigate and must leave the visible copy box (T2). */
+  var nav0 = proto();
+  Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: function () { return Promise.reject(new Error('denied')); } } });
+  if (send) await wait(1700);
+  if (send) send.click();
+  await wait(100);
+  var rejNav = proto() - nav0, rejBox = document.querySelector('textarea.kit-copy-fallback') ? 1 : 0;
+  var parts = [
+    'B956', 'T0=' + T0, 'SEND=' + (send ? 1 : 0), 'SENDEND=' + (sendEnd ? 1 : 0),
+    'SENDLABEL=' + (send ? send.textContent : ''),
+    'OVER=' + over, 'DROP=' + dropped, 'Q2=' + q2.value.replace(/\n/g, '~'),
+    'TEXTPASTE=' + textPaste, 'P1=' + p1, 'P1B=' + p1b, 'P2=' + p2,
+    'LOOSE=' + loose.value.replace(/\n/g, '~'), 'Q1=' + q1v.replace(/\n/g, '~'), 'NOTES=' + notes.value.replace(/\n/g, '~'),
+    'DLS=' + dls.join(','), 'BLOBS=' + blobs.join(','),
+    'FIRSTLINE=' + (first.cap || cap).split('\n')[0] + '#' + ((first.cap || cap).split('\n')[1] === '' ? 'blank' : 'noblank'),
+    'FIRSTHREF=' + (f1 ? f1.protocol + '//' + f1.host : '') + '#' + (f1 ? f1.searchParams.has('files') : ''),
+    'TO=' + (u ? u.searchParams.get('to') : ''), 'PAGE=' + (u ? u.searchParams.get('page') : ''),
+    'BYTES=' + (u ? u.searchParams.get('bytes') : '') + '/' + new TextEncoder().encode(cap).length,
+    'HASTEXT=' + (u ? u.searchParams.has('text') : ''), 'FILES=' + (u ? u.searchParams.get('files') : ''),
+    'LENOK=' + (cap.length < 2000 ? 1 : 0),
+    'DBL=' + dbl, 'TW=' + tw, 'TWSAME=' + twSame, 'REJNAV=' + rejNav, 'REJBOX=' + rejBox,
+    'STATUS=' + statusSent
+  ];
+  document.title = parts.join('|') + '|';
+});
+</script>
+HTML
+{ printf '<meta name="reply-url" content="hammerspoon://aidexreply">\n'; cat "$TMP/b956-plain.html"; } > "$TMP/b956-noid.html"
+cp "$TMP/b956-meta.html" "$TMP/b956-sp.html"
+cat > "$TMP/b956-sp-script.html" <<'HTML'
+<script>
+/* A page whose file name has a space and an accent: the saved file name is sanitised, the folder is not (F2). */
+window.addEventListener('DOMContentLoaded', async function () {
+  var rec = [], cap = '';
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a');
+    if (a && a.href && !/^(https?|file):/.test(a.href)) { rec.push({ href: a.href, dl: a.getAttribute('download') }); e.preventDefault(); }
+  }, true);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: function (s) { cap = s; return Promise.resolve(); } } });
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var q1 = document.querySelector('[data-id="Q1"] textarea');
+  var dt = new DataTransfer();
+  dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' }));
+  q1.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  await wait(200);
+  document.getElementById('consult-send').click();
+  await wait(100);
+  var u = rec.filter(function (r) { return !r.dl; }).map(function (r) { return new URL(r.href); })[0];
+  document.title = ['SP', 'DIR=' + decodeURIComponent(location.pathname).replace(/\/[^/]*$/, ''),
+    'DLS=' + rec.filter(function (r) { return r.dl; }).map(function (r) { return r.dl; }).join(','),
+    'Q1=' + q1.value.replace(/\n/g, '~'), 'FILES=' + (u ? u.searchParams.get('files') : 'NONE')].join('|') + '|';
+});
+</script>
+HTML
+for v in plain meta noid sp; do
+  scr="$TMP/b956-script.html"; out="$TMP/reports/2026-12-07-bl-956-$v.html"
+  [[ $v == sp ]] && { scr="$TMP/b956-sp-script.html"; out="$TMP/reports/2026-12-07-bl-956 é.html"; }
+  cat "$TMP/b956-$v.html" "$scr" > "$TMP/b956-$v-full.html"
+  bash "$WRAP" --title "BL-956 · probe" --lang es --out "$out" < "$TMP/b956-$v-full.html" > "$TMP/b956-$v.log" 2>&1 \
+    || fail "BL-956: the $v probe page failed to wrap: $(grep -E '^  (FAIL|NOTE)' "$TMP/b956-$v.log" | sed -n 1,4p)"
+done
+# The slow script goes in after the wrap: the contract refuses an external script in a built page.
+hold_ms=(plain 2 noid 2 sp 3 meta 12)
+while (( ${#hold_ms[@]} )); do
+  v="${hold_ms[0]}"; ms="${hold_ms[1]}"; hold_ms=("${hold_ms[@]:2}")
+  pg="$TMP/reports/2026-12-07-bl-956-$v.html"; [[ $v == sp ]] && pg="$TMP/reports/2026-12-07-bl-956 é.html"
+  sed -i.bak "s|</body>|<script async src=\"http://127.0.0.1:$HOLD_PORT/hold.js?ms=$ms\"></script></body>|" "$pg" && rm -f "$pg.bak"
+done
+b956() { chrome_dump "$TMP/b956.dom" "file://$TMP/reports/2026-12-07-bl-956-$1.html" 45 || true
+         grep -oE '<title>[^<]*</title>' "$TMP/b956.dom" | sed -n 1p; }
+rm -rf "$TMP/profile"
+b0="$(b956 plain)"
+[[ "$b0" == *"B956|"* ]] || fail "BL-956: the plain page did not run its probe: $b0"
+[[ "$b0" == *"|SEND=0|SENDEND=0|"* ]] \
+  || fail "BL-956: a page without the reply-url meta grew a send button: $b0"
+[[ "$b0" == *"|P1=0|P1B=0|P2=0|"* && "$b0" == *"|Q1=ñandú é|"* && "$b0" == *"|NOTES=|"* && "$b0" == *"|DLS=|"* ]] \
+  || fail "BL-956: without the meta an image paste must behave as today (not cancelled, nothing inserted, nothing downloaded): $b0"
+rm -rf "$TMP/profile"
+b2="$(b956 noid)"
+[[ "$b2" == *"|SEND=0|SENDEND=0|"* ]] \
+  || fail "BL-956: the send button needs the work-id meta as well as the reply-url meta: $b2"
+[[ "$b2" == *"|P1=1|"* ]] \
+  || fail "BL-956: the screenshot paste needs only the reply-url meta (want P1=1 without a work id): $b2"
+rm -rf "$TMP/profile"
+b1="$(b956 meta)"
+[[ "$b1" == *"B956|"* ]] || fail "BL-956: the meta page did not run its probe: $b1"
+[[ "$b1" == *"|SEND=1|SENDEND=1|SENDLABEL=Enviar a la sesión|"* ]] \
+  || fail "BL-956: with both metas the page must carry 'Enviar a la sesión' in the rail bar and the end bar: $b1"
+[[ "$b1" == *"|FIRSTLINE=# BL-956 · probe#blank|"* ]] \
+  || fail "BL-956: the copied reply must start with '# <document.title>' and a blank line: $b1"
+[[ "$b1" == *"|FIRSTHREF=hammerspoon://aidexreply#false|"* ]] \
+  || fail "BL-956: the first send must open the configured URL, with no files= before any screenshot: $b1"
+[[ "$b1" == *"|TO=BL-956|"* && "$b1" == *"|PAGE=/tmp/composer-fn-"*"/reports/2026-12-07-bl-956-meta.html|"* ]] \
+  || fail "BL-956: to= is the work id and page= the decoded absolute path of the file: $b1"
+by="${b1#*|BYTES=}"; by="${by%%|*}"
+[[ "${by%/*}" =~ ^[0-9]+$ && "${by%/*}" == "${by#*/}" ]] \
+  || fail "BL-956: bytes= must equal the UTF-8 byte length of the clipboard text (accented text included): $by"
+[[ "$b1" == *"|HASTEXT=false|"* ]] || fail "BL-956: the reply text must not travel in the URL: $b1"
+[[ "$b1" == *"|TEXTPASTE=0|"* && "$b1" == *"|P1=1|P1B=1|P2=1|"* ]] \
+  || fail "BL-956: a text paste must stay untouched and an image paste must be taken over: $b1"
+[[ "$b1" == *"|BLOBS=image/png,image/png,image/png,image/png,image/png|"* ]] \
+  || fail "BL-956: a JPEG paste must be converted to PNG before it is saved (want five PNG blobs): $b1"
+names_ok() {  # names_ok <comma list> <count> : the screenshots, each named <page>-<id|notas>-<stamp>[-n].png
+  local l="$1" want="$2" st='2026-12-07-bl-956-meta' ts='[0-9]{8}-[0-9]{6}' n=0
+  [[ "$(tr ',' '\n' <<<"$l" | wc -l | tr -d ' ')" == "$want" ]] || return 1
+  for pat in "^$st-Q1-$ts\\.png\$" "^$st-Q1-$ts-2\\.png\$" "^$st-Q2-$ts\\.png\$" "^$st-notes-$ts\\.png\$" "^$st-notas-$ts\\.png\$"; do
+    tr ',' '\n' <<<"$l" | grep -qE "$pat" && n=$((n + 1))
+  done
+  [[ $n == "$want" ]]
+}
+dl="$(grep -oE '\|DLS=[^|]*' <<<"$b1" | sed 's/^|DLS=//')"
+names_ok "$dl" 5 \
+  || fail "BL-956: download names are <page>-<id|notas>-<YYYYMMDD-HHMMSS>[-n].png (a box outside any item is 'notas', a second shot in the same second gets -2): $dl"
+[[ "$b1" == *"|Q1=ñandú é~![captura](/tmp/composer-fn-"*"/reports/2026-12-07-bl-956-meta-assets/respuestas/2026-12-07-bl-956-meta-Q1-"*".png)~![captura](/tmp/composer-fn-"*"-2.png)~|"* ]] \
+  || fail "BL-956: each screenshot goes on its own line at the caret as ![captura](<page dir>/<stem>-assets/respuestas/<name>): $b1"
+[[ "$b1" == *"|LOOSE=![captura]("*"/2026-12-07-bl-956-meta-assets/respuestas/2026-12-07-bl-956-meta-notas-"*".png)~|"* ]] \
+  || fail "BL-956: a reply box that belongs to no item names its shots 'notas': $b1"
+[[ "$b1" == *"|OVER=1|DROP=1|Q2=![captura]("*"/2026-12-07-bl-956-meta-assets/respuestas/2026-12-07-bl-956-meta-Q2-"*".png)~|"* ]] \
+  || fail "BL-956: dropping an image file on a reply box saves and references it like a paste: $b1"
+[[ "$b1" == *"|NOTES=![captura]("*"/2026-12-07-bl-956-meta-assets/respuestas/2026-12-07-bl-956-meta-notes-"*".png)~|"* ]] \
+  || fail "BL-956: the general notes box takes a screenshot too, under its own item id: $b1"
+files="$(grep -oE '\|FILES=[^|]*' <<<"$b1" | sed 's/^|FILES=//')"
+[[ "$b1" == *"|DBL=1|"* ]] \
+  || fail "BL-956 F3: a click on each bar's send button, back to back, must open the URL once: $b1"
+[[ "$b1" == *"|TW=0|TWSAME=1|"* ]] \
+  || fail "BL-956 F1: a paste carrying text and an image must stay a text paste (not cancelled, nothing saved, box untouched by the handler): $b1"
+[[ "$b1" == *"|REJNAV=0|REJBOX=1|"* ]] \
+  || fail "BL-956 T2: when the clipboard write is rejected nothing may open and the copy box must show: $b1"
+nm="$(tr ',' '\n' <<<"$dl")"
+want_files="$(grep -E -- '-Q1-[0-9]{8}-[0-9]{6}(-2)?\.png$' <<<"$nm"),2026-12-07-bl-956-meta-Q1-20200101-000001.png,2026-12-07-bl-956-meta-Q1-20200101-000002.png,$(grep -E -- '-Q2-' <<<"$nm"),$(grep -E -- '-notes-' <<<"$nm")"
+want_files="$(tr '\n' ',' <<<"$want_files" | sed 's/,,/,/g; s/,$//')"
+[[ "$files" == "$want_files" ]] \
+  || fail "BL-956 F4: files= must be exactly this page's references, in order, deduplicated, with a title or a space inside the parens allowed and a reference to another folder left out (want '$want_files'): $files"
+[[ "$b1" == *"|STATUS=Enviado a la sesión «BL-956». Si no llega, pega lo copiado.|"* ]] \
+  || fail "BL-956: after sending, the status line says where it went: $b1"
+
+rm -rf "$TMP/profile"
+bs="$(CHROME_WINDOW=1280,900 chrome_dump "$TMP/b956.dom" "file://$TMP/reports/2026-12-07-bl-956%20%C3%A9.html" 45; grep -oE '<title>[^<]*</title>' "$TMP/b956.dom" | sed -n 1p)"
+sdir="$(grep -oE '\|DIR=[^|]*' <<<"$bs" | sed 's/^|DIR=//')"
+sname="$(grep -oE '\|DLS=[^|]*' <<<"$bs" | sed 's/^|DLS=//')"
+[[ "$sname" =~ ^2026-12-07-bl-956---Q1-[0-9]{8}-[0-9]{6}\.png$ ]] \
+  || fail "BL-956 F2: the saved file name keeps only [A-Za-z0-9._-] of the page name (want 2026-12-07-bl-956---Q1-<stamp>.png): $bs"
+[[ -n "$sdir" && "$bs" == *"|Q1=![captura]($sdir/2026-12-07-bl-956 é-assets/respuestas/$sname)~|"* ]] \
+  || fail "BL-956 F2: the reference folder is the REAL page dir and stem, '<page minus .html>-assets/respuestas/': $bs"
+[[ "$bs" == *"|FILES=$sname|"* ]] \
+  || fail "BL-956 F2/F4: files= must find a reference whose folder carries a space and an accent: $bs"
 
 [[ "$failures" -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }
 echo "OK — type, reload, restore proven in a real engine; rounds, sent answers, per-item clear, the recommendation badge, the item count, the releasable radio, the injected other, the not-now choice, the multi-select item built from a spec, the ask row and the provisional state, the explicit theme, v4 answer sets, the all-decided page, the half-answered block, the gallery zoom dialog with its keyboard walk, the block filters that never reach the paste, the light/dark compare with its slider kept out of the paste, and the localised chrome included"

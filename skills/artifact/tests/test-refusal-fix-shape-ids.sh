@@ -10,6 +10,8 @@
 # (the spec line comes from the spec file beside the page and the fix is a verb
 # of another script, so mocking either would test the mock).
 set -uo pipefail
+# The owner's reply-url config must not leak into the pages this test builds.
+export XDG_CONFIG_HOME=/nonexistent-aidex-test-config; unset AIDEX_REPLY_URL
 
 SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$SKILL/scripts/check-artifact.sh"

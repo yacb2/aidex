@@ -40,6 +40,10 @@
       staleTab: 'A newer version of this page is open in another tab: ',
       staleReload: 'reload this one',
       copy: 'Copy my answers',
+      send: 'Send to the session',
+      sent: function (id) { return 'Sent to session \u00ab' + id + '\u00bb. If it does not arrive, paste what was copied.'; },
+      shotAlt: 'screenshot',
+      shotFail: 'That image could not be saved.',
       contents: 'Contents',
       notes: 'Notes on this one',
       notesPh: 'Anything the options do not cover\u2026',
@@ -176,6 +180,10 @@
       staleTab: 'Hay una versión más nueva de esta página en otra pestaña: ',
       staleReload: 'recárgala',
       copy: 'Copiar mis respuestas',
+      send: 'Enviar a la sesi\u00f3n',
+      sent: function (id) { return 'Enviado a la sesi\u00f3n \u00ab' + id + '\u00bb. Si no llega, pega lo copiado.'; },
+      shotAlt: 'captura',
+      shotFail: 'No se pudo guardar esa imagen.',
       contents: 'Contenido',
       notes: 'Notas sobre esta',
       notesPh: 'Cualquier cosa que las opciones no cubran\u2026',
@@ -2097,14 +2105,48 @@
       : (fx || L.none)) + (acc ? ' \u00b7 ' + acc : '') + (rp ? ' \u00b7 ' + rp : ''));
   }
 
-  function copy() {
+  /* ---- Send to the session (BL-956) ----------------------------------------
+   * Opt-in at build time: the builder writes `<meta name="reply-url">` only for a
+   * page with a work id and a configured URL, so a page without the pair has
+   * none of this. The reply itself travels on the clipboard (a URL past ~20 KB
+   * never reaches a URL handler); the URL carries only who it is for, which page,
+   * how many bytes the clipboard holds and which screenshots it references. */
+  var metaContent = function (n) { var m = document.querySelector('meta[name="' + n + '"]'); return m ? (m.getAttribute('content') || '').trim() : ''; };
+  var replyUrl = metaContent('reply-url');
+  var workId = metaContent('work-id');
+  var pagePath = (function () { try { return decodeURIComponent(location.pathname); } catch (e) { return location.pathname; } })();
+  var pageDir = pagePath.slice(0, pagePath.lastIndexOf('/'));
+  /* The real stem names the assets folder the handler moves files into (it reads it from `page=`);
+   * only the downloaded file's own name is cut down to safe characters. */
+  var pageStem = pagePath.slice(pagePath.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
+  var fileStem = pageStem.replace(/[^A-Za-z0-9._-]/g, '-');
+  var assetsDir = pageDir + '/' + pageStem + '-assets/respuestas/';
+  var sendButtons = [];
+  var lockSend = function (on) { sendButtons.forEach(function (b) { b.disabled = on; }); };
+
+  /* A programmatically clicked anchor, not window.open: it needs no popup grant
+   * and a custom scheme leaves the page where it is. */
+  function clickAnchor(href, download) {
+    var a = document.createElement('a');
+    a.href = href;
+    if (download) a.download = download;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function copy(send) {
     var r = collect();
     /* `markdown`, not `answered`: a page whose only filled box is the general
      * notes has something to send, and `answered` deliberately no longer counts
      * that box. Refusing on the counter would make the notes unsendable. */
+    var release = function (cooldown) { if (send) { if (cooldown) setTimeout(function () { lockSend(false); }, 1500); else lockSend(false); } };
+    if (send) lockSend(true);   /* a second click, or the other bar's button, must not send twice */
     if (!r.markdown) {
       /* BL-587: on an all-decided page the status line says nothing is left to answer. */
       say(r.total ? L.nothingToCopy : L.allDecidedNothingToCopy);
+      release(false);
       return;
     }
     /* Pressing the button IS sending: from here the session has the answers,
@@ -2119,6 +2161,8 @@
       if (groupNoteText(g)) copied[groupKey(g)] = fnv(groupNoteText(g));
     });
     save();
+    /* Every copy path starts with the page's name: a reply pasted into the wrong session is then visible. */
+    var text = '# ' + document.title.replace(/\s+/g, ' ').trim() + '\n\n' + r.markdown;
     var sent = r.answered + r.fixed + r.accepted + r.reports;   /* a defect report alone is no answer (BL-711) but it travels, so it counts as sent */
     var msg = (sent ? L.copied(sent) : L.copiedNotes) + (r.blank.length ? L.blankList(r.blank) : L.noneBlank);
 
@@ -2127,25 +2171,97 @@
       if (old) old.remove();   /* one box, not one per failed press */
       var ta = document.createElement('textarea');
       ta.className = 'kit-copy-fallback';
-      ta.value = r.markdown;
+      ta.value = text;
       ta.setAttribute('aria-label', L.copy);   /* BL-706: the one textarea the composer renders that the reader sees */
       ta.style.cssText = 'position:fixed;left:0;bottom:0;width:100%;height:9rem';
       document.body.appendChild(ta);
       ta.select();
       say(msg + L.noClipboard);
+      release(true);
     }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(r.markdown)
+      navigator.clipboard.writeText(text)
         .then(function () {
           var stale = document.querySelector('textarea.kit-copy-fallback');
           if (stale) stale.remove();   /* a copy that worked ends the fallback */
-          say(msg + L.paste);
+          if (!send) { say(msg + L.paste); return; }
+          var files = [], seen = {}, m;
+          /* This page's own folder, in full: a same-named reference to another folder is not ours. */
+          var ref = new RegExp('\\]\\(' + assetsDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([A-Za-z0-9._-]+\\.png)(?:\\s+"[^"]*")?\\s*\\)', 'g');
+          while ((m = ref.exec(text))) {
+            if (!seen[m[1]]) { seen[m[1]] = 1; files.push(m[1]); }
+          }
+          clickAnchor(replyUrl + '?to=' + encodeURIComponent(workId) + '&page=' + encodeURIComponent(pagePath)
+            + '&bytes=' + new TextEncoder().encode(text).length
+            + (files.length ? '&files=' + files.map(encodeURIComponent).join(',') : ''));
+          say(L.sent(workId));
+          release(true);
         })
         .catch(fallback);
     } else {
       fallback();
     }
+  }
+
+  /* A screenshot pasted or dropped into a reply box is saved beside the page (the
+   * download lands in the browser's folder; the URL handler moves it) and the box
+   * gets a markdown image line naming where it will be. */
+  function screenshots() {
+    var used = {};
+    function stamp() {
+      var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    }
+    function imageOf(dt, textMeansText) {
+      /* A paste that carries text (an office suite puts an image beside it) is a text paste. */
+      if (textMeansText && dt && (dt.getData('text/plain') || '').trim()) return null;
+      var f = dt && dt.files ? [].filter.call(dt.files, function (x) { return /^image\//.test(x.type); })[0] : null;
+      return f || null;
+    }
+    function toPng(file) {
+      if (file.type === 'image/png') return Promise.resolve(file);
+      return createImageBitmap(file).then(function (bmp) {
+        var c = document.createElement('canvas');
+        c.width = bmp.width; c.height = bmp.height;
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        return new Promise(function (res, rej) { c.toBlob(function (b) { b ? res(b) : rej(new Error('toBlob')); }, 'image/png'); });
+      });
+    }
+    function take(ta, file) {
+      var host = ta.closest('.consult-item');
+      var id = (host && host.dataset.id ? host.dataset.id : 'notas').replace(/[^A-Za-z0-9._-]/g, '-');
+      var base = fileStem + '-' + id + '-' + stamp(), name = base + '.png', n = 1;
+      while (used[name]) name = base + '-' + (++n) + '.png';
+      used[name] = 1;
+      toPng(file).then(function (png) {
+        var url = URL.createObjectURL(png);
+        clickAnchor(url, name);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        var v = ta.value, at = ta.selectionStart == null ? v.length : ta.selectionStart;
+        var line = '![' + L.shotAlt + '](' + assetsDir + name + ')';
+        var ins = (at > 0 && v.charAt(at - 1) !== '\n' ? '\n' : '') + line + '\n';
+        ta.value = v.slice(0, at) + ins + v.slice(ta.selectionEnd == null ? at : ta.selectionEnd);
+        ta.selectionStart = ta.selectionEnd = at + ins.length;
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }).catch(function () { say(L.shotFail); });
+    }
+    function box(ev) { var t = ev.target; return t && t.tagName === 'TEXTAREA' && !t.classList.contains('kit-copy-fallback') ? t : null; }
+    document.addEventListener('paste', function (ev) {
+      var ta = box(ev), f = ta && imageOf(ev.clipboardData, true);
+      if (!f) return;
+      ev.preventDefault();
+      take(ta, f);
+    });
+    document.addEventListener('dragover', function (ev) {
+      if (box(ev) && ev.dataTransfer && [].indexOf.call(ev.dataTransfer.types || [], 'Files') !== -1) ev.preventDefault();
+    });
+    document.addEventListener('drop', function (ev) {
+      var ta = box(ev), f = ta && imageOf(ev.dataTransfer);
+      if (!f) return;
+      ev.preventDefault();
+      take(ta, f);
+    });
   }
 
   /* The theme control (BL-327). `tokens.css` has defined the palette three
@@ -3287,6 +3403,18 @@
       openFilledMore(); refresh(); save();
     });
     refresh();
-    buttons.forEach(function (b) { b.addEventListener('click', copy); });
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () { copy(false); });
+      if (!replyUrl || !workId) return;
+      var sb = document.createElement('button');
+      sb.type = 'button';
+      sb.className = 'consult-send';
+      sb.id = b.id.replace('consult-copy', 'consult-send');
+      sb.textContent = L.send;
+      sb.addEventListener('click', function () { copy(true); });
+      sendButtons.push(sb);
+      b.insertAdjacentElement('afterend', sb);
+    });
+    if (replyUrl) screenshots();
   }
 })();

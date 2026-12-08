@@ -25,5 +25,7 @@
 #
 # Exit 0 only when every numerator equals its denominator.
 set -euo pipefail
+# The owner's reply-url config must not leak into the pages this test builds.
+export XDG_CONFIG_HOME=/nonexistent-aidex-test-config; unset AIDEX_REPLY_URL
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec python3 "$HERE/defect_gate.py" "$@"
