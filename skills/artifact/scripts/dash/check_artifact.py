@@ -125,6 +125,7 @@ Exit 0 = every file passes. Exit 1 = at least one violation (each printed).
 Exit 2 = usage error.
 """
 import hashlib
+import json
 from urllib.parse import urlsplit
 import shlex
 import html as _html
@@ -4897,6 +4898,9 @@ def baseline_hygiene(walk_root):
                 return re.sub(r"\.(failed)?(\.?body(\.md)?)?$", "", entry)
 
             for e in sorted(entries):
+                if e == SWEEP_CACHE_NAME and any(
+                        n.endswith(".html") for n in os.listdir(dirpath)):
+                    continue        # the sweep's cache, kept beside live pages
                 page = page_of(e)
                 path = os.path.join(bdir, e)
                 page_there = os.path.exists(os.path.join(dirpath, page))
@@ -4958,11 +4962,74 @@ def baseline_hygiene(walk_root):
     return notes
 
 
+SWEEP_CACHE_NAME = ".sweep-cache.json"
+
+
+def _stat_sig(path):
+    """[mtime_ns, size] of a file, or None when it is absent."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return [st.st_mtime_ns, st.st_size]
+
+
+def _sweep_env_sig(context_dir, dirpath):
+    """What a cached verdict depends on besides the page: the checker's own
+    source files (scripts/dash/*.py and scripts/spec_parser.py), the waivers
+    file and the css/js listing of the directory (the `siblings` check). Any
+    edit or upgrade changes it."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    code = {n: _stat_sig(os.path.join(here, n))
+            for n in sorted(os.listdir(here)) if n.endswith(".py")}
+    code["../spec_parser.py"] = _stat_sig(
+        os.path.join(here, os.pardir, "spec_parser.py"))
+    assets = sorted(e for e in os.listdir(dirpath)
+                    if e.endswith((".css", ".js"))
+                    and os.path.isfile(os.path.join(dirpath, e)))
+    waivers = _stat_sig(os.path.join(context_dir, ".aidex-waivers")) \
+        if context_dir else None
+    return {"code": code, "waivers": waivers, "assets": assets}
+
+
+def _load_sweep_cache(path, env):
+    """Cached {realpath: {"sig": [...], "fails": [[check, msg], ...]}} or {}.
+    Missing, unreadable, malformed or stale-environment all mean {}."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if data.get("env") == env and isinstance(data.get("pages"), dict):
+            return data["pages"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {}
+
+
+def _save_sweep_cache(path, env, pages):
+    """Atomic write; a cache that cannot be written is simply not kept."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"env": env, "pages": pages}, fh)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
 def sweep_directory(dirpath, exclude=(), context_dir=None, project_root=None):
     """Re-judge the .html files sitting next to a just-written artifact.
     Returns (active_failures, n_waived) with project-root-relative names.
     Depth 1 only — the census walks trees, this keeps a wrap honest about the
-    directory it just touched."""
+    directory it just touched.
+
+    A neighbour nobody touched keeps its verdict: results are cached in
+    <dirpath>/.aidex-artifact-prev/.sweep-cache.json, keyed by the page's
+    realpath, mtime_ns and size, and valid only for the same checker source
+    and waivers file. AIDEX_SWEEP_CACHE=0 recomputes and writes nothing."""
     if _skip_part(os.path.abspath(dirpath)):
         return [], 0
     failures = []
@@ -4972,16 +5039,40 @@ def sweep_directory(dirpath, exclude=(), context_dir=None, project_root=None):
     # a relpath across the two is ../../ garbage that no waiver key can match.
     base = os.path.realpath(project_root or dirpath)
     excluded = {os.path.realpath(x) for x in exclude}
+    use_cache = os.environ.get("AIDEX_SWEEP_CACHE") != "0"
+    cache_path = os.path.join(dirpath, ".aidex-artifact-prev", SWEEP_CACHE_NAME)
+    env = _sweep_env_sig(context_dir, dirpath) if use_cache else None
+    old = _load_sweep_cache(cache_path, env) if use_cache else {}
+    fresh = {}
     for e in sorted(os.listdir(dirpath)):
         p = os.path.join(dirpath, e)
+        real = os.path.realpath(p)
         if (not e.endswith(".html") or not os.path.isfile(p)
-                or os.path.realpath(p) in excluded):
+                or real in excluded):
             continue
-        rel = os.path.relpath(os.path.realpath(p), base)
-        # A neighbour is a page nobody is editing: like the census, the sweep
-        # does not report the contract classes on it (ruling 2026-09-28).
-        failures.extend((c, rel, m) for c, _, m in check_file(p)
-                        if c != "contract" and c not in contract_defects.CHECKS)
+        rel = os.path.relpath(real, base)
+        sig = _stat_sig(real)
+        if sig:         # the sibling spec feeds the consult-shape checks
+            sig = sig + [_stat_sig(os.path.splitext(os.path.abspath(p))[0]
+                                   + ".spec.md")]
+        hit = old.get(real)
+        fails = None
+        if use_cache and sig and isinstance(hit, dict) and hit.get("sig") == sig:
+            fails = hit.get("fails")
+            if not (isinstance(fails, list) and all(
+                    isinstance(f, list) and len(f) == 2
+                    and all(isinstance(x, str) for x in f) for f in fails)):
+                fails = None
+        if fails is None:
+            # A neighbour is a page nobody is editing: like the census, the sweep
+            # does not report the contract classes on it (ruling 2026-09-28).
+            fails = [[c, m] for c, _, m in check_file(p)
+                     if c != "contract" and c not in contract_defects.CHECKS]
+        if sig:
+            fresh[real] = {"sig": sig, "fails": fails}
+        failures.extend((c, rel, m) for c, m in fails)
+    if use_cache and fresh != old:
+        _save_sweep_cache(cache_path, env, fresh)
     if context_dir:
         return split_waived(failures, context_dir, base)
     return failures, 0
