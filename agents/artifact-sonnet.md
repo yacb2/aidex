@@ -90,17 +90,18 @@ things that cost a rebuild if you get them wrong, all of them spelled out in § 
 
 **Rules the build or the check refuses, most frequent first (the reference named is where each is written):**
 
-1. Option labels are short verbs with no parenthetical; the reason goes in the item body (04 § `item`).
-2. No option for Otra, Todavía no or the notes box: the kit adds them (04 § `item`).
-3. One `-` list per item, and it is the options; an explanation list is numbered (`1.`) or goes in a `note` (03 § An `item`'s option list).
-4. No paragraph with four or more code tokens or `;` clauses: write a list or a table (02 § Route S, mixed-content-types).
-5. Ids: never silently drop or reuse an id of the previous round. After the spec edits, run ONE `spec_verbs.py new-round` with every `--retitle <#id>` and every `--drop <#id>` (an item that stays gets `dropped="reason"`): `--drop` refuses an id still in the spec, and each `new-round` replaces the last one's declarations (03 § Rewording an item's title).
-6. Every `item` sits inside a group and every group carries at least one decision (consultation.md § 8.4, `consult-shape`).
-7. (A WARN, not a refusal; decided and proposal items exempt.) An item's first paragraph is the situation, then the question (consultation.md § 8.4).
-8. `proposal=yes` needs `decided=` and its option lines, the proposed one marked `{recommended}` or `{chosen}` (03 § Nesting).
-9. An item's id is used by no other block, and no two item ids differ only by case (`spec_build.py` refuses both).
-10. `gallery` only at the document's top level, never inside a `group` (`spec_build.py` refuses it, `PARENTS`).
-11. The masthead holds no `verdict` (04 § `masthead`).
+1. (A WARN, not a refusal; the most frequent rebuild trigger.) No paragraph over 80 words: split it or make it a list or table (`prose-wall`).
+2. Option labels are short verbs with no parenthetical; the reason goes in the item body (04 § `item`).
+3. No option for Otra, Todavía no or the notes box: the kit adds them (04 § `item`).
+4. One `-` list per item, and it is the options; an explanation list is numbered (`1.`) or goes in a `note` (03 § An `item`'s option list).
+5. No paragraph with four or more code tokens or `;` clauses: write a list or a table (02 § Route S, mixed-content-types).
+6. Ids: never silently drop or reuse an id of the previous round. After the spec edits, run ONE `spec_verbs.py new-round` with every `--retitle <#id>` and every `--drop <#id>` (an item that stays gets `dropped="reason"`): `--drop` refuses an id still in the spec, and each `new-round` replaces the last one's declarations (03 § Rewording an item's title).
+7. Every `item` sits inside a group and every group carries at least one decision (consultation.md § 8.4, `consult-shape`).
+8. (A WARN, not a refusal; decided and proposal items exempt.) An item's first paragraph is the situation, then the question (consultation.md § 8.4).
+9. `proposal=yes` needs `decided=` and its option lines, the proposed one marked `{recommended}` or `{chosen}` (03 § Nesting).
+10. An item's id is used by no other block, and no two item ids differ only by case (`spec_build.py` refuses both).
+11. `gallery` only at the document's top level, never inside a `group` (`spec_build.py` refuses it, `PARENTS`).
+12. The masthead holds no `verdict` (04 § `masthead`).
 
 **A consultation page: check each item against this list before building (references/consultation.md § 8.4).** The situation lines come from the brief; you lay
 them out, you do not invent them. **If any item in the brief has no situation lead
@@ -130,7 +131,7 @@ One command builds, wraps and runs the contract check:
 python3 "$SKILL/scripts/spec_build.py" <name>.spec.md -o <name>.html --check
 ```
 
-It prints the page path and the check's lines. On a spec error it prints
+It prints the page path and the check's lines. When the check prints WARN lines, fix every one of them in ONE spec edit and rebuild once, never one rebuild per warning. On a spec error it prints
 `<spec>:<line>: <message>`, exits 1, and writes nothing — fix the spec at that line and
 run it again. **At most three fix cycles**, counting the probe's fixes below. If the check
 is still not OK after the third, stop, leave the last state in place and report the

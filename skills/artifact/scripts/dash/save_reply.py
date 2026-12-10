@@ -47,6 +47,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -361,6 +362,22 @@ def save_reply(page_path, reply_text):
 SAVE_FORM = "save-reply.sh <page.html> [<reply-file>|-]  (or pipe the reply on stdin)"
 
 
+def _note_if_ignored(*paths):
+    """Print one NOTE when git ignores the saved paths: sessions kept trying to
+    `git add` them. No git, or not a repo, says nothing."""
+    for path in paths:
+        folder = os.path.dirname(os.path.abspath(path))
+        try:
+            ignored = subprocess.run(["git", "check-ignore", "-q", path], cwd=folder,
+                                     capture_output=True).returncode == 0
+        except OSError:
+            return
+        if ignored:
+            print(f"NOTE: {folder} is ignored by git: local state, not a record — "
+                  f"do not git add it; record the decisions in the work item.")
+            return
+
+
 def main(argv):
     if not argv:
         usage_exit(SAVE_FORM, "no page given")
@@ -424,6 +441,7 @@ def main(argv):
     else:
         print(f"reply saved: {reply_path}")
         print(f"answered snapshot: {answered_path}")
+    _note_if_ignored(reply_path, answered_path)
     if appended == "same-round":
         with open(page_path, encoding="utf-8", errors="replace") as fh:
             page_text = fh.read()
