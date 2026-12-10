@@ -735,7 +735,7 @@ cat > "$TMP/nspec/note.json" <<'JSON'
  ]}
 JSON
 cat > "$TMP/nspec/n.spec.md" <<MD
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Galería
 
 Una fila con nota.
@@ -885,7 +885,7 @@ cat > "$TMP/dn/dn.json" <<'JSON'
  ]}
 JSON
 cat > "$TMP/dn/d.spec.md" <<MD
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Galería
 
 Una fila con decisión tomada.
@@ -978,7 +978,7 @@ PY
 done
 cp -R "$ROOT/shots" "$ROOT/actual" "$TMP/an/" 2>/dev/null
 cat > "$TMP/an/a.spec.md" <<MD
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Galería
 
 Una fila decidida con respuesta.
@@ -1100,7 +1100,7 @@ for r in d["rows"]:
 json.dump(d, open(sys.argv[1], "w"))
 PY
 cat > "$TMP/dp/dp.spec.md" <<MD
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Galería
 
 Una decisión abierta y filas que dependen de ella.
@@ -1414,7 +1414,7 @@ else fail "title link: exit $rc, $(cat "$TMP/pr/tlink.err")"; fi
 SINGLE="{'cell': 'EXTRA', 'variant': 'light-desktop', 'kind': 'review', 'look': 'x', 'after': 'actual/light-desktop/audit-new-state.png'}"
 mkdir -p "$TMP/pr/spec"; cp -R "$ROOT/shots" "$ROOT/actual" "$TMP/pr/spec/"
 cat > "$TMP/pr/spec/p.spec.md" <<MD
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Galería
 
 Filas de prueba.

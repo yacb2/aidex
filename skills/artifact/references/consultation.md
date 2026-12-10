@@ -124,6 +124,8 @@ messages and the tests; § 8.4 is the block shape.
    without context, and it is a real trade-off. All three, or it stays in the page or
    plan that resolved it (Pocock `grill-with-docs`; corroborated by prose sources only).
 
+   **The round sits beside the title (BL-974).** The wrap writes `<id> · ronda N · <title>` (`round N` off Spanish) in `<title>` and the masthead `<h1>`, and the eyebrow `<id> · ronda N` (an eyebrow you wrote only has to name a round), so a tab or a screenshot says which round it is; `consult-round-eyebrow` fails a consultation page missing any of them. Never type the clause in a spec title: the wrap owns it.
+
    **The page around the blocks is fixed.** Before the first block: the header
    (title + standfirst, where the strongest claim lives — intake question 6), a
    figure section when the subject has a shape, and the ledger. Between blocks:

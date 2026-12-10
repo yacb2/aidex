@@ -1,4 +1,4 @@
-::: masthead {eyebrow="Fixture render-probe · tokens sin espacio" visual="none: probe fixture, nothing to draw"}
+::: masthead {visual="none: probe fixture, nothing to draw"}
 # Un token largo no se sale de su caja: `skills/artifact/assets/artifact-kit/components.css`
 
 Cada construcción del kit con una ruta que no tiene dónde partirse: el título de la

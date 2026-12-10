@@ -15,6 +15,7 @@ page's own rules sit after the minimal reset and win; everything else stays in
 import argparse
 import datetime
 import html
+from html.parser import HTMLParser
 import os
 import re
 import shutil
@@ -24,7 +25,7 @@ import tempfile
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import md_body  # noqa: E402
-from contract_defects import VOID  # noqa: E402
+from contract_defects import VOID, work_id_of  # noqa: E402
 from _usage import UsageParser, read_stdin, usage_exit  # noqa: E402
 sys.path.insert(0, os.path.join(__file__.rsplit("/", 1)[0], "..", "..", "..", "conventions", "scripts"))
 import profiles  # noqa: E402  the one profile resolver
@@ -738,6 +739,178 @@ RAILLIST_ID = re.compile(r'id=["\']?raillist(?=["\'\s>])', re.I)
 CONSULT_ITEM = re.compile(r'class=["\'][^"\']*consult-item', re.I)
 
 
+# BL-974: the round sits beside the title, in one fixed shape, so a reader (and
+# the checker) can tell which round a tab or a page is without opening the rail.
+MASTHEAD_HEADER = re.compile(
+    r'<header\b[^>]*\bclass\s*=\s*["\'][^"\']*\bmasthead\b[^>]*>', re.I)
+# a round clause already in the lead position, any case (the checker's
+# `_EYEBROW_ROUND` is case-insensitive too), for any number
+# (the number is followed by the same one-separator set as after the id)
+_ROUND_CLAUSE_LEAD = re.compile(r"(?:ronda|round)\s+\d+(?:\s*[:·–—-](?=\s|$)\s*|\s*$)", re.I)
+# ONE separator token after the id, and only when whitespace or the end follows it
+_ID_THEN_SEPARATOR = re.compile(r"\s*[:·–—-](?=\s|$)\s*")
+
+
+def round_word(lang):
+    return BUILT_LABELS.get((lang or "en")[:2].lower(), BUILT_LABELS["en"])[1]
+
+
+_BLOCK_TAGS = frozenset(
+    "address article aside blockquote dd details div dl dt fieldset figcaption figure "
+    "footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table "
+    "tbody td tfoot th thead tr ul".split())
+_VOID_TAGS = frozenset("area base br col embed hr img input link meta source track wbr".split())
+_NEVER_SHOWN = frozenset(("script", "style", "template", "noscript"))
+
+
+class _VisibleText(HTMLParser):
+    """What a reader sees of an h1's inner HTML: tags dropped, `<br>` and block
+    boundaries a space, entities decoded. Not shown, subtree and all: script,
+    style, template, noscript, an element with a `hidden` attribute, and an SVG
+    `<title>` (a tooltip)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self._hide, self._depth, self._svg = [], None, 0, 0
+
+    def handle_starttag(self, tag, attrs):
+        if self._hide:
+            if tag == self._hide:
+                self._depth += 1
+            return
+        if tag in _BLOCK_TAGS or tag == "br":
+            self.parts.append(" ")
+        if tag == "svg":
+            self._svg += 1
+        hidden = (tag in _NEVER_SHOWN or any(k == "hidden" for k, _ in attrs)
+                  or (tag == "title" and self._svg))
+        if hidden and tag not in _VOID_TAGS:
+            self._hide, self._depth = tag, 1
+
+    def handle_startendtag(self, tag, attrs):
+        if not self._hide and (tag in _BLOCK_TAGS or tag == "br"):
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if self._hide:
+            if tag == self._hide:
+                self._depth -= 1
+                if not self._depth:
+                    self._hide = None
+            return
+        if tag == "svg" and self._svg:
+            self._svg -= 1
+        if tag in _BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self._hide:
+            self.parts.append(data)
+
+
+def visible_text(markup):
+    """The h1's visible text, whitespace collapsed and trimmed."""
+    p = _VisibleText()
+    p.feed(markup)
+    p.close()
+    return " ".join("".join(p.parts).split())
+
+
+def with_round_clause(text, wid, word, rnd):
+    """`<id> · <word> N · <rest>` (no id: `<word> N · <rest>`), on plain text.
+
+    The id leads only when `text` starts with it and what follows is whitespace,
+    the end, or one separator token followed by whitespace or the end: `BL-1/2`,
+    `BL-1.2` and `BL-1:x` are other words, so the id is put in front whole. A
+    clause already in the lead position, in any case and for any number, and
+    followed by the end or by one of the same separators (`:` `·` `–` `—` `-`), is
+    replaced, so a rebuild never stacks two; `Ronda 7, x` or a round word further
+    into the title is the author's content. Nothing but whitespace and that one separator is
+    ever dropped, so `-5% de errores` and `:root` keep their first character."""
+    text = text.strip()
+    rest, head = text, ""
+    if wid:
+        m = re.match(re.escape(wid) + r"(?=\s|$|[:·–—-](?:\s|$))", text)
+        if m:
+            head, rest = wid, text[m.end():]
+            sep = _ID_THEN_SEPARATOR.match(rest)
+            rest = rest[sep.end():] if sep else rest.lstrip()
+        else:
+            head = wid
+    clause = _ROUND_CLAUSE_LEAD.match(rest)
+    if clause:
+        rest = rest[clause.end():]
+    lead = (head + " · " if head else "") + f"{word} {rnd}"
+    return f"{lead} · {rest}" if rest else lead
+
+
+_BLANKED = re.compile(r"<!--.*?-->|<(script|style)\b[^>]*>.*?</\1\s*>", re.S | re.I)
+_EYEBROW_OPEN = re.compile(
+    r'<p\b(?P<attrs>[^>]*\bclass\s*=\s*["\'][^"\']*\beyebrow\b[^>]*)>(?P<inner>.*?)</p>', re.S | re.I)
+WRAP_EYEBROW = "data-wrap-eyebrow"
+
+
+def _blank(text):
+    """`text` with comments and script/style blanked to SAME-LENGTH spaces, so an
+    offset found in the copy is an offset in the original. This is the view
+    check-artifact judges (it strips them too): the wrap must edit the elements
+    the check reads, never a commented example."""
+    return _BLANKED.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def _masthead_inner(blank):
+    """`(start, end)` of the masthead header's content in `blank`: the end is the
+    matching `</header>` (any case, nested headers counted), or the end of the
+    text when it is never closed. None with no masthead."""
+    m = MASTHEAD_HEADER.search(blank)
+    if not m:
+        return None
+    depth, pos = 1, m.end()
+    op, cl = re.compile(r"<header\b", re.I), re.compile(r"</header\s*>", re.I)
+    while depth:
+        c = cl.search(blank, pos)
+        if not c:
+            return m.end(), len(blank)
+        o = op.search(blank, pos)
+        if o and o.start() < c.start():
+            depth, pos = depth + 1, o.end()
+        else:
+            depth, pos = depth - 1, c.end()
+            if not depth:
+                return m.end(), c.start()
+    return m.end(), len(blank)
+
+
+def put_round_in_masthead(body, wid, word, rnd):
+    """The masthead's h1 carries the work id and the round, and so does its
+    eyebrow when the author wrote none. An eyebrow the wrap inserted carries
+    `data-wrap-eyebrow` and is rewritten to the current round on a re-wrap; an
+    author's eyebrow is never rewritten."""
+    blank = _blank(body)
+    span = _masthead_inner(blank)
+    if not span:
+        return body
+    start, end = span
+    inner, binner = body[start:end], blank[start:end]
+    clause = (esc(wid) + " · " if wid else "") + f"{word} {rnd}"
+    # edit the later element first, so the earlier offset stays valid
+    edits = []
+    h1 = re.search(r"(<h1\b[^>]*>)(.*?)(</h1>)", binner, re.S | re.I)
+    if h1:
+        # BL-974: rewritten as PLAIN text, by the same rule as <title>; inline
+        # markup in the h1 (links, code spans) is dropped on purpose.
+        text = with_round_clause(visible_text(inner[h1.start(2):h1.end(2)]), wid, word, rnd)
+        edits.append((h1.start(2), h1.end(2), esc(text)))
+    eb = _EYEBROW_OPEN.search(binner)
+    if eb is not None and WRAP_EYEBROW in eb.group("attrs"):
+        edits.append((eb.start("inner"), eb.end("inner"), clause))
+    for lo, hi, repl in sorted(edits, reverse=True):
+        inner = inner[:lo] + repl + inner[hi:]
+    if eb is None:
+        inner = f'\n<p class="eyebrow" {WRAP_EYEBROW}>{clause}</p>' + inner
+    return body[:start] + inner + body[end:]
+
+
 def built_text(lang, rnd, when=None):
     """The one line the page shows: `Built 2026-09-21 08:24 · round 3`.
 
@@ -1131,6 +1304,14 @@ def main():
                   f"add --no-reply.", file=sys.stderr)
             return 1
     body = stamp_decided_rounds(body, args.outfile, this_round)
+    title = args.title
+    if surface and this_round:
+        # The META's round (`round_meta` reads the same `this_round`), not the
+        # rail stamp's `shown_round`, which a held build can keep lower.
+        wid = work_id_of(content)
+        word = round_word(lang)
+        title = with_round_clause(title, wid, word, this_round)
+        body = put_round_in_masthead(body, wid, word, this_round)
     # One clock for the meta, the visible line and the line printed at the end,
     # so the three cannot disagree across a minute boundary.
     now = datetime.datetime.now()
@@ -1151,7 +1332,7 @@ def main():
                                        round_meta(args.outfile, surface, closing),
                                        profile_delta(ctx), head_extra) if p)
     body = "\n".join(p for p in (body, kit_script()) if p)
-    doc = document(args.title, body, lang=lang,
+    doc = document(title, body, lang=lang,
                    favicon=args.favicon or profile_favicon(ctx) or "",
                    head_extra=head_extra,
                    # Line 1, before the doctype like the boards' GENERATED line:

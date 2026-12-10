@@ -1,4 +1,4 @@
-::: masthead {eyebrow="Fixture render-probe · índice largo" visual="none: probe fixture, nothing to draw"}
+::: masthead {visual="none: probe fixture, nothing to draw"}
 # Más entradas en el índice de las que caben en la ventana
 
 A 1280 px la lista del índice hace scroll por dentro y las entradas que quedan por debajo

@@ -1859,7 +1859,7 @@ t="$(run 'phase=notes')"
 [[ "$t" == *"en blanco: notes"* ]] \
   && fail "C: the general-notes box was listed as a blank answer: $t"
 # The other direction: notes-only is still something to send.
-[[ "$t" == *"ONLYNOTES=# probe  ### notes · General notes  something that fits no question"* ]] \
+[[ "$t" == *"ONLYNOTES=# ronda 4 · probe  ### notes · General notes  something that fits no question"* ]] \
   || fail "C: a page whose only filled box is the general notes had nothing to copy: $t"
 
 # ---- A settled decision is SHOWN, never re-asked ---------------------------
@@ -2116,7 +2116,7 @@ td="$(run 'phase=alldecided')"
   || fail "BL-373: the rail lists nothing at all, so the RAILQ assertion above proves nothing: $td"
 [[ "$td" == *"NOTESDIS=0"* ]] \
   || fail "BL-341: the general-notes box was sealed along with the decided questions: $td"
-[[ "$td" == *"NOTESEND=# probe  ### notes · General notes  the notes box still takes an answer"* ]] \
+[[ "$td" == *"NOTESEND=# ronda 4 · probe  ### notes · General notes  the notes box still takes an answer"* ]] \
   || fail "BL-341: the notes typed on an all-decided page did not reach the paste: $td"
 
 # The other language, because the string is chrome and the kit ships to projects
@@ -3194,7 +3194,7 @@ tg="$(CHROME_WINDOW=1280,900 grun 'phase=gfilter')"
   || fail "the filter toolbar carries a form control — the composer pastes those, so how the reader was LOOKING at the page would travel as part of their answer: $tg"
 [[ "$tg" == *"SAME=1"* ]] \
   || fail "a filtered page pastes different text from an unfiltered one: $tg"
-[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# ronda 1 · gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "the row's verdict and notes did not reach the paste, so the identity assertion above proves nothing: $tg"
 [[ "$tg" == *"REACHED=dark-desktop"* ]] \
   || fail "the arrows skipped a filtered-out tile — a filter is a viewing aid, not a change to what is being judged: $tg"
@@ -3224,7 +3224,7 @@ tg="$(grun 'phase=grecall')"
   || fail "the filter did not survive the reload — it is stored per block under the kit's path-keyed scheme: $tg"
 [[ "$tg" == *"PRESSED=light,mobile"* ]] \
   || fail "the restored filter is not reflected in the toolbar, so the reader cannot see what is hidden: $tg"
-[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# ronda 1 · gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "a restored filter changed what the page pastes: $tg"
 
 # Blocks with no id share no filter: before, both were stored under the empty
@@ -3272,7 +3272,7 @@ tg="$(grun 'phase=gcompare')"
   || fail "the compare slider sits inside a consult-item, where the composer would read it: $tg"
 [[ "$tg" == *"SAME=1"* ]] \
   || fail "a paste taken with compare on and the slider moved differs from one taken without them: $tg"
-[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
+[[ "$tg" == *"PASTE=# ronda 1 · gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien"* ]] \
   || fail "the row's verdict and notes did not reach the compare paste, so its identity proves nothing: $tg"
 [[ "$tg" == *"FRESH=off/50"* ]] \
   || fail "a fresh open did not reset compare to off and the slider to the middle: $tg"
@@ -3318,7 +3318,7 @@ tg="$(mrun "$GPAGE_M" 'phase=gmarks')"
   || fail "C-c07: opening a mark whose tile name carries a quote threw in the click handler (the tile must not be put into a CSS selector): $tg"
 [[ "$tg" == *"CHAN=hidden"* ]] \
   || fail "the composer did not give the tiled row one hidden kit-marks textarea: $tg"
-[[ "$tg" == *"PLAIN=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien|"* ]] \
+[[ "$tg" == *"PLAIN=# ronda 1 · gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Approved  la fila se ve bien|"* ]] \
   || fail "a row with no marks no longer pastes what Phase 3 pasted (identity): $tg"
 [[ "$tg" == *"SUB=/nonote"* ]] \
   || fail "a drag under 4 px created a mark or opened the note dialog: $tg"
@@ -3340,7 +3340,7 @@ tg="$(mrun "$GPAGE_M" 'phase=gmarks')"
   || fail "the grid tile does not carry an overlay per mark: $tg"
 b64="$(grep -oE 'data-paste="[^"]*"' "$TMP/gdom-m.html" | sed -n 1p | sed -E 's/^data-paste="(.*)"$/\1/')"
 printf '%s' "$b64" | base64 -d > "$TMP/gmarks-paste.txt" 2>/dev/null
-printf '%s\n' '# gallery' '' '## E · The matrix' '' '### audit-with-data · audit · with-data' '' '- Needs changes' '' \
+printf '%s\n' '# ronda 1 · gallery' '' '## E · The matrix' '' '### audit-with-data · audit · with-data' '' '- Needs changes' '' \
   'la fila se ve bien' '' \
   '[mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title' \
   '[mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut' > "$TMP/gmarks-want.txt"
@@ -3353,7 +3353,7 @@ cmp -s "$TMP/gmarks-paste.txt" "$TMP/gmarks-want.txt" \
 tg="$(mrun "$GPAGE_M" 'phase=gmrecall')"
 [[ "$tg" == *"GMRECALL|TILE=2"* && "$tg" == *"DLG=2"* ]] \
   || fail "the marks did not survive a reload (grid overlay and dialog overlay): $tg"
-[[ "$tg" == *"PASTE=# gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Needs changes  la fila se ve bien  [mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title [mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut"* ]] \
+[[ "$tg" == *"PASTE=# ronda 1 · gallery  ## E · The matrix  ### audit-with-data · audit · with-data  - Needs changes  la fila se ve bien  [mark light-desktop 12.5,34.0 40.0x10.5] the breadcrumb wraps under the title [mark light-desktop 0.0,0.0 25.0x25.0] the logo is cut"* ]] \
   || fail "the restored marks do not paste: $tg"
 
 # The edges of drawing: degenerate drags, reversed drags, clamping on the far
@@ -3823,7 +3823,7 @@ tg="$(grep -oE '<title>[^<]*</title>' "$TMP/gdom-s.html" | sed -n 1p)"
 # tick one. The page is built by spec_build.py, the route an author takes, so
 # this proves the chain spec -> checkboxes -> composed reply end to end.
 cat > "$TMP/many.spec.md" <<'SPEC'
-::: masthead {eyebrow="PROBE" visual="none: a multi-select probe, nothing to draw"}
+::: masthead {visual="none: a multi-select probe, nothing to draw"}
 # Multi-select probe
 
 Which films go to the queue.
@@ -4858,7 +4858,7 @@ CHROME_WINDOW=1280,900 chrome_dump "$L700/dom.html" "file://$TMP/reports/l700.ht
 tl="$(grep -oE '<title>[^<]*</title>' "$L700/dom.html" | sed -n 1p)"
 [[ "$tl" == *"|LIVE=1|PRE=Si|"* ]] \
   || fail "BL-700: a proposal's radios must be live with the proposed option pre-selected (want LIVE=1|PRE=Si): $tl"
-[[ "$tl" == *"|R0=# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STAT0=2 puntos decididos aceptados tal cual|"* ]] \
+[[ "$tl" == *"|R0=# ronda 1 · l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STAT0=2 puntos decididos aceptados tal cual|"* ]] \
   || fail "BL-700: an untouched proposal must be sent as accepted, one line in the trailing section and no block (want R0=## Decidido sin corrección ... and '2 puntos decididos aceptados tal cual'): $tl"
 [[ "$tl" == *"|H1=1|"* && "$tl" == *"|R1="*"### P1"*"- No"* && "$tl" != *"|R1="*"### P2"* ]] \
   || fail "BL-700: a changed selection on a proposal must reach the reply as '### P1' with '- No' (and not P2), and read as answered: $tl"
@@ -4867,7 +4867,7 @@ r1f="$(sed -nE 's/.*\|R1=(.*)\|H2=.*/\1/p' <<<"$tl")"
   || fail "BL-700: a touched proposal must not ALSO be listed in the accepted section (want no '- P1 · ' line in R1, only '- P2 · '): $r1f"
 [[ "$tl" == *"|STATCH="*"1 corrección lista para copiar|"* ]] \
   || fail "BL-700: a changed selection must count as a correction in the status line: $tl"
-[[ "$tl" == *"|H2=0|"* && "$tl" == *"|R2=# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STATBACK=2 puntos decididos aceptados tal cual|"* ]] \
+[[ "$tl" == *"|H2=0|"* && "$tl" == *"|R2=# ronda 1 · l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* && "$tl" == *"|STATBACK=2 puntos decididos aceptados tal cual|"* ]] \
   || fail "BL-700: changing back to the proposed option must return the item to the unchanged case (accepted, no block of its own): $tl"
 # Reload on the same profile: the changed selection comes back as a change; the baseline is not an answer.
 CHROME_WINDOW=1280,900 chrome_dump "$L700/dom2.html" "file://$TMP/reports/l700.html?phase=reload" 45 || true
@@ -4908,7 +4908,7 @@ CHROME_WINDOW=1280,900 chrome_dump "$L700/dom7.html" "file://$TMP/reports/l700.h
 tl7="$(grep -oE '<title>[^<]*</title>' "$L700/dom7.html" | sed -n 1p)"
 [[ "$tl7" == *"|RPROV="*"- No [provisional]"*"|PROVLINE=1|"* ]] \
   || fail "BL-711: a proposal with a changed pick plus an ask must paste '- No [provisional]' and show the provisional line like an open item: $tl7"
-[[ "$tl7" == *"|CLR=Si//0/# l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* ]] \
+[[ "$tl7" == *"|CLR=Si//0/# ronda 1 · l700  ## Decidido sin corrección  - P1 · Primera propuesta: Si - P2 · Segunda propuesta: Si|"* ]] \
   || fail "BL-711: Clear on a changed proposal must return it to the proposed Si with an empty note, unanswered, accepted again (want CLR=Si//0/ and both in the trailing section): $tl7"
 [[ "$tl7" == *"|DEF=0/"*"#### "*"se ve mal"* ]] \
   || fail "BL-711: a defect report alone on a proposal must travel in the reply but not make the item answered (want DEF=0/ with the #### block): $tl7"
@@ -4947,10 +4947,10 @@ ta="$(grep -oE '<title>[^<]*</title>' "$ACC/dom.html" | sed -n 1p)"
 unq() { python3 -c 'import sys, urllib.parse; sys.stdout.write(urllib.parse.unquote(sys.argv[1]))' "$1"; }
 [[ "$ta" =~ \|R0=([^|]*)\|R1=([^|]*)\| ]] && acc_r0="$(unq "${BASH_REMATCH[1]}")" && acc_r1="$(unq "${BASH_REMATCH[2]}")" \
   || { acc_r0=""; acc_r1=""; }
-want_r0=$'# acc\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla\n- Q2 · Dónde vive el ledger: En un archivo aparte'
+want_r0=$'# ronda 1 · acc\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla\n- Q2 · Dónde vive el ledger: En un archivo aparte'
 [[ "$acc_r0" == "$want_r0" ]] \
   || fail "accepted proposals: with every proposal untouched, Copy must paste one trailing section naming each id and its proposed option (want '$want_r0'): got '$acc_r0' ($ta)"
-want_r1=$'# acc\n\n## G1 · Ya decidido en esta ronda\n\n### Q2 · Dónde vive el ledger\n\nmejor en el spec\n\n### notes · Notas generales\n\nnota general\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla'
+want_r1=$'# ronda 1 · acc\n\n## G1 · Ya decidido en esta ronda\n\n### Q2 · Dónde vive el ledger\n\nmejor en el spec\n\n### notes · Notas generales\n\nnota general\n\n## Decidido sin corrección\n\n- Q1 · Formato de la salida: Tabla'
 [[ "$acc_r1" == "$want_r1" ]] \
   || fail "accepted proposals: a touched proposal keeps its own block and leaves the section, which comes last, after the general notes (want '$want_r1'): got '$acc_r1'"
 [[ "$ta" == *"|S0=2 puntos decididos aceptados tal cual|S0C=2 copiada(s)"* && "$ta" == *"|S1=1 punto decidido aceptado tal cual · 1 corrección lista para copiar|"* ]] \
@@ -5132,22 +5132,22 @@ CHROME_WINDOW=1280,900 chrome_dump "$L701/dom.html" "file://$TMP/reports/l701.ht
 t1="$(grep -oE '<title>[^<]*</title>' "$L701/dom.html" | sed -n 1p)"
 [[ "$t1" == *"|R0=NONE|RBLANK=NONE|"* ]] \
   || fail "BL-701: empty and whitespace-only block notes must add nothing (want R0=NONE|RBLANK=NONE): $t1"
-[[ "$t1" == *"|RONLY=# l701~~## G1 · Uno~~nota uno|"* ]] \
+[[ "$t1" == *"|RONLY=# ronda 1 · l701~~## G1 · Uno~~nota uno|"* ]] \
   || fail "BL-701: a block note with no answered item must still be sendable, under the block's heading and with no ### block (want 'RONLY=## G1 · Uno~~nota uno'): $t1"
-[[ "$t1" == *"|RBOTH=# l701~~## G1 · Uno~~nota uno~~## G2 · Dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
+[[ "$t1" == *"|RBOTH=# ronda 1 · l701~~## G1 · Uno~~nota uno~~## G2 · Dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
   || fail "BL-701: a note-only block and an answered block must come out in page order, the empty G2 note adding nothing: $t1"
-[[ "$t1" == *"|RALL=# l701~~## G1 · Uno~~nota uno~~### Q1 · Pregunta Q1~~- Si~~## G2 · Dos~~nota dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
+[[ "$t1" == *"|RALL=# ronda 1 · l701~~## G1 · Uno~~nota uno~~### Q1 · Pregunta Q1~~- Si~~## G2 · Dos~~nota dos~~### Q2 · Pregunta Q2~~- No|"* ]] \
   || fail "BL-701: a block note must sit under its '## ' heading, before that block's '### ' items: $t1"
 # Reload: the notes come back from storage and are copied again.
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom2.html" "file://$TMP/reports/l701.html?phase=reload" 45 || true
 t2="$(grep -oE '<title>[^<]*</title>' "$L701/dom2.html" | sed -n 1p)"
-[[ "$t2" == *"|G1=nota uno|G2=nota dos|"* && "$t2" == *"|REPLY=# l701~~## G1 · Uno~~nota uno~~### Q1"*"## G2 · Dos~~nota dos~~### Q2"* ]] \
+[[ "$t2" == *"|G1=nota uno|G2=nota dos|"* && "$t2" == *"|REPLY=# ronda 1 · l701~~## G1 · Uno~~nota uno~~### Q1"*"## G2 · Dos~~nota dos~~### Q2"* ]] \
   || fail "BL-701: block notes must survive a reload and reach the reply again: $t2"
 # Same-tab reload: the browser restored the text into the box before the composer ran, nothing in storage.
 rm -rf "$TMP/profile"
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom3.html" "file://$TMP/reports/l701.html?phase=formrestore" 45 || true
 t3="$(grep -oE '<title>[^<]*</title>' "$L701/dom3.html" | sed -n 1p)"
-[[ "$t3" == *"|G2=del navegador|"* && "$t3" == *"|REPLY=# l701~~## G2 · Dos~~del navegador|"* ]] \
+[[ "$t3" == *"|G2=del navegador|"* && "$t3" == *"|REPLY=# ronda 1 · l701~~## G2 · Dos~~del navegador|"* ]] \
   || fail "BL-701: a note the browser restored into the box before the composer ran is the reader's own and must be copied: $t3"
 # A later round: a note already SENT is not handed back, an unsent one is.
 rm -rf "$TMP/profile"
@@ -5177,7 +5177,7 @@ bash "$WRAP" --title "l701p" --lang es --out "$TMP/reports/l701p.html" < "$L701/
 rm -rf "$TMP/profile"
 CHROME_WINDOW=1280,900 chrome_dump "$L701/dom9.html" "file://$TMP/reports/l701p.html?phase=partial" 45 || true
 t9="$(grep -oE '<title>[^<]*</title>' "$L701/dom9.html" | sed -n 1p)"
-[[ "$t9" == *"|G1=viva|"* && "$t9" == *"|G1OFF=0|"* && "$t9" == *"|REPLY=# l701p~~## G1 · Uno~~viva"* ]] \
+[[ "$t9" == *"|G1=viva|"* && "$t9" == *"|G1OFF=0|"* && "$t9" == *"|REPLY=# ronda 1 · l701p~~## G1 · Uno~~viva"* ]] \
   || fail "BL-701: a block with one settled and one open item is still asked: its stored note must be restored and pasted (want G1=viva, '## G1 · Uno~~viva'): $t9"
 [[ "$t1" == *"|LAB=2|"* ]] \
   || fail "BL-701: each block's notes box carries a visible label (want LAB=2): $t1"
@@ -5281,7 +5281,7 @@ STQ="$TMP/stq"; mkdir -p "$STQ"
 stq_page() {  # stq_page <name> <masthead-attrs> <section block, study pages only>; prints the probe's titles
   local n="$1"
   cat > "$STQ/$n.spec.md" <<SPEC
-::: masthead {title="Study" eyebrow="Study 01" lang="es" $2 visual="none: a study probe"}
+::: masthead {title="Study" lang="es" $2 visual="none: a study probe"}
 Una guía corta.
 :::
 
@@ -5770,7 +5770,7 @@ cgap="$(sed -nE 's/.*\|GAP=(-?[0-9]+)\|.*/\1/p' <<<"$t2")"
 # a spec, the route an author takes. The item also says the option is last round's provisional pick.
 PV="$TMP/pv822"; mkdir -p "$PV"
 cat > "$PV/p.spec.md" <<'SPEC'
-::: masthead {eyebrow="PROBE" visual="none: a preselect probe, nothing to draw"}
+::: masthead {visual="none: a preselect probe, nothing to draw"}
 # Provisional probe
 
 Two open items with a provisional pick and one plain item.
@@ -6095,7 +6095,7 @@ b1="$(b956 meta)"
 [[ "$b1" == *"B956|"* ]] || fail "BL-956: the meta page did not run its probe: $b1"
 [[ "$b1" == *"|SEND=1|SENDEND=1|SENDLABEL=Enviar a la sesión|"* ]] \
   || fail "BL-956: with both metas the page must carry 'Enviar a la sesión' in the rail bar and the end bar: $b1"
-[[ "$b1" == *"|FIRSTLINE=# BL-956 · probe#blank|"* ]] \
+[[ "$b1" == *"|FIRSTLINE=# BL-956 · ronda 1 · probe#blank|"* ]] \
   || fail "BL-956: the copied reply must start with '# <document.title>' and a blank line: $b1"
 [[ "$b1" == *"|FIRSTHREF=hammerspoon://aidexreply#false|"* ]] \
   || fail "BL-956: the first send must open the configured URL, with no files= before any screenshot: $b1"

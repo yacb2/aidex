@@ -164,7 +164,7 @@ class Case:
                               else json.dumps(doc, ensure_ascii=False, indent=1)).encode("utf-8")
         title = {"es": "Galería de prueba", "en": "Test gallery"}[self.lang]
         files["p.spec.md"] = (
-            '::: masthead {eyebrow="gate" lang="%s" title="%s" visual="none: gate fixture"}\n'
+            '::: masthead {lang="%s" title="%s" visual="none: gate fixture"}\n'
             "A fixture page for the galleries gate.\n:::\n\n"
             '::: group {#G1 title="Decide" heading="Decide"}\n'
             '::: item {#Q1 title="Which direction?"}\nPick one.\n\n- Option A {recommended}\n- Option B\n- Option C\n:::\n'

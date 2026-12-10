@@ -21,6 +21,7 @@ need() { # needle label
 need 'title-work-id' "the contract that mandates the prefix"
 need 'never a defect' "the exemption"
 need 'never a FIX' "the ban on ordering its removal"
+need 'ronda N · ' "the round clause after the id (BL-974)"
 grep -qF 'title-work-id' "$SKILL/scripts/dash/contract_defects.py" \
   || { echo "FAIL: contract_defects.py no longer defines title-work-id: update this test and the rubric"; failures=$((failures + 1)); }
 

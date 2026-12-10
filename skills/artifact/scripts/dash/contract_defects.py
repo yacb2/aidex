@@ -1220,6 +1220,13 @@ def _meta(nodes, name):
                  and (n.attrs.get("name") or "").lower() == name), None)
 
 
+def work_id_of(html_text):
+    """The page's `<meta name="work-id">` content, whitespace-normalised, or ""
+    (read by the HTML parser, so attribute order and quote style do not matter)."""
+    meta = _meta(list(parse(html_text).root.walk()), "work-id")
+    return _norm(meta.attrs.get("content") or "") if meta else ""
+
+
 def check_title_work_id(path, html_text):
     import os
     nodes = list(parse(html_text).root.walk())
