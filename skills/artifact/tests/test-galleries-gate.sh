@@ -281,7 +281,7 @@ def manifest(root, name, bad_spec, good_spec=None):
     write(os.path.join(root, name), bad_spec)
     if good_spec is not None:
         write(os.path.join(root, "migrated", name), good_spec)
-base = ('::: masthead {eyebrow="e" lang="en" title="T" visual="none: x"}\nIntro.\n:::\n\n'
+base = ('::: masthead {lang="en" title="T" visual="none: x"}\nIntro.\n:::\n\n'
         '::: group {#G1 title="D" heading="D"}\n::: item {#Q1 title="Which?"}\nPick.\n\n%s:::\n:::\n\n'
         '::: gallery {#GA title="Shots" rows="rows.json" root="root"}\n:::\n\n::: notes {#notes title="Notes"}\n:::\n')
 OK_OPTS, OLD_OPTS = "- A {recommended}\n- B\n", "- A (the old way) {recommended}\n- B\n"

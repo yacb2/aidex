@@ -150,7 +150,7 @@ echo "== the spec route: look is required, sample and alternatives are reachable
 mkdir -p "$TMP/spec"
 cp "$TMP/alt.json" "$TMP/spec/alt.json"
 cat > "$TMP/spec/a.spec.md" <<'MD'
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Esqueletos
 
 Dos variantes por celda.
@@ -302,7 +302,7 @@ gen "$TMP/trim.json" 2>/dev/null | grep >/dev/null '<figcaption>Esqueleto Z</fig
 
 echo "== dropped and decided: out of the question set, id kept =="
 cat > "$TMP/spec/d.spec.md" <<'MD'
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Ronda
 
 Una abierta, una descartada.

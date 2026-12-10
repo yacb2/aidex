@@ -1,4 +1,4 @@
-::: masthead {eyebrow="Fixture" byline="BL-853" visual="none: tabla"}
+::: masthead {byline="BL-853" visual="none: tabla"}
 # Tabla ancha
 
 Una tabla de seis columnas dentro de un ítem de consulta.

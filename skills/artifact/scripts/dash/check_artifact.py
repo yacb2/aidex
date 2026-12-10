@@ -55,7 +55,9 @@ Checks (per file):
                (else the baseline `<stem>.html`) and shown Decided now needs an
                answer in `<stem>.reply.md`; dropped items are exempt (BL-569)
   consult-round-eyebrow the masthead eyebrow names a round (`ronda N`/`round N`)
-               other than the page's first consult-round meta (BL-824)
+               other than the page's first consult-round meta (BL-824); or, on a
+               consultation page, names no round or not the work id, or `<title>`
+               / the masthead `<h1>` lack `<id> · ronda N · ` (BL-974)
   svg-contrast figure text below 4.5:1 against what it is painted on, in either
                theme (BL-330). The one check with two severities: it FAILS a
                named file — the wrap — and only WARNS in `--census`, because a
@@ -4446,12 +4448,53 @@ _EYEBROW_P = re.compile(r'<p\b[^>]*\bclass\s*=\s*["\'][^"\']*\beyebrow\b[^>]*>(.
 _EYEBROW_ROUND = re.compile(r"\b(?:ronda|round)\s+(\d+)\b", re.I)
 
 
+def _plain(html_fragment):
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", "", html_fragment))).strip()
+
+
+def _round_clause_fails(path, text, markup, masthead, eyebrow, rnd):
+    """BL-974 (consult-round-eyebrow): on a consultation page the masthead
+    eyebrow names the round, and `<title>` and the masthead `<h1>` carry `<id> · ronda N · ` (`round N` on a
+    page that is not Spanish), right after the id. The wrap writes all of it;
+    a FAIL here is a page edited by hand or built around the wrap."""
+    base = os.path.basename(path)
+    wid = contract_defects.work_id_of(markup)
+    lang = re.search(r'<html\b[^>]*\blang\s*=\s*["\']?([A-Za-z]+)', markup, re.I)
+    word = "ronda" if lang and lang.group(1)[:2].lower() == "es" else "round"  # the wrap's rule
+    clause = (wid + " · " if wid else "") + f"{word} {rnd}"
+    fails = []
+    ebrow = _plain(eyebrow.group(1)) if eyebrow else None
+    if ebrow is None or not _EYEBROW_ROUND.search(ebrow):
+        fails.append(f"the masthead eyebrow names no round: write the eyebrow as "
+                     f"`{clause}` (spec masthead: drop eyebrow= and the build "
+                     f"writes it; or add `{word} {rnd}` to yours)")
+
+    def leads(label, got):
+        if got is None:
+            fails.append(f"{label} is missing: add one that starts with "
+                         f"`{clause} · <title>` (the wrap rewrites an existing one "
+                         f"but cannot create it)")
+        elif not (got == clause or got.startswith(clause + " · ")):
+            fails.append(f"{label} does not start with `{clause} · `: rebuild "
+                         f"the page with the wrap (spec_build.py / wrap-report.sh "
+                         f"write it)")
+    t = re.search(r"<title\b[^>]*>(.*?)</title>", markup, re.I | re.S)
+    leads("<title>", _plain(t.group(1)) if t else None)
+    header = _subtree(markup, "header", markup.index(">", masthead.start()) + 1)
+    h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", header, re.I | re.S)
+    leads("the masthead <h1>", _plain(h1.group(1)) if h1 else None)
+    return [("consult-round-eyebrow", base, f"consultation round {rnd}: {f}")
+            for f in fails]
+
+
 def check_round_eyebrow(path):
     """FAILs for BL-824 (consult-round-eyebrow): the masthead eyebrow names a
     round (`ronda N` / `round N`) other than the page's first `consult-round`
     meta, which the rail stamp prints. Only the MASTHEAD's eyebrow: the others
-    and gallery rows are history. Silent with no consult item, no meta, no
-    masthead or no round in its eyebrow, and in a verb's trial build (its temp
+    and gallery rows are history. BL-974: on a consultation page the eyebrow
+    must also name a round, and `<title>` and the masthead `<h1>`
+    start with `<id> · ronda N · ` (`_round_clause_fails`). Silent with no
+    consult item, no meta or no masthead, and in a verb's trial build (its temp
     dir has no history, so the page there is always round 1)."""
     if os.environ.get("AIDEX_TRIAL_BUILD") or not os.path.isfile(path):
         return []
@@ -4464,9 +4507,9 @@ def check_round_eyebrow(path):
     if not m:
         return []
     eyebrow = _EYEBROW_P.search(_subtree(markup, "header", markup.index(">", m.start()) + 1))
-    said = _EYEBROW_ROUND.search(re.sub(r"<[^>]+>", " ", eyebrow.group(1))) if eyebrow else None
+    said = _EYEBROW_ROUND.search(_plain(eyebrow.group(1))) if eyebrow else None
     if not said or int(said.group(1)) == rnd:
-        return []
+        return _round_clause_fails(path, text, markup, m, eyebrow, rnd)
     # --no-reply can only RAISE the meta, so it is a remedy only for an eyebrow above it.
     # A wrap closing round N (AIDEX_CLOSED_ROUND) under an eyebrow that names N is a
     # repeat or a mistake: round N is already the open one, and correcting the eyebrow

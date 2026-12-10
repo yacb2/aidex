@@ -267,7 +267,7 @@ PY
 
 echo "== (6) a verb whose rebuild the contract refuses says so =="
 VP="$TMP/vproj/.context/reports"; mkdir -p "$VP"
-printf '::: masthead {eyebrow="Prueba" lang=es visual="none: una pregunta"}\n# Una consulta\n\nUna página de prueba.\n:::\n\n::: group {#G1 title="Grupo"}\n::: item {#Q1 title="Primera"}\nLa situación de hoy.\n\n¿Seguimos?\n\n- Sí {recommended}\n- No\n:::\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$VP/v.spec.md"
+printf '::: masthead {lang=es visual="none: una pregunta"}\n# Una consulta\n\nUna página de prueba.\n:::\n\n::: group {#G1 title="Grupo"}\n::: item {#Q1 title="Primera"}\nLa situación de hoy.\n\n¿Seguimos?\n\n- Sí {recommended}\n- No\n:::\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$VP/v.spec.md"
 python3 "$HERE/../scripts/spec_verbs.py" add-item "$VP/v.spec.md" --out "$VP/v.html" --group G1 --id Q2 \
   --title "Segunda" --body "Otra situación." --option "Sí" --option "No" >"$TMP/v.out" 2>&1; rc=$?
 tail -3 "$TMP/v.out" | grep >/dev/null 'contract.*title-work-id' && ! tail -3 "$TMP/v.out" | grep >/dev/null 'output folder' \

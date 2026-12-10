@@ -190,7 +190,7 @@ bash "$REPLY" --rows "$TMP/st.json" --tiles "before after" "$TMP/rmb.md" >/dev/n
 echo "== the page =="
 mkdir -p "$TMP/spec"; cp "$TMP/st.json" "$TMP/spec/st.json"
 cat > "$TMP/spec/s.spec.md" <<'MD'
-::: masthead {eyebrow="Fixture" byline="Fuente: fixture" visual="none: fixture"}
+::: masthead {byline="Fuente: fixture" visual="none: fixture"}
 # Botón
 
 Estados del botón.

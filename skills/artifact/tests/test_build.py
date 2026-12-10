@@ -130,7 +130,7 @@ def rejects(label, spec, line, needle="", **kw):
 
 # The one spec used for determinism, ids and the contract: every block type the
 # page contract has a rule about, in the shape 04-block-vocabulary.md writes it.
-PAGE = '''::: masthead {eyebrow="Fixture · spec build" byline="Fuente: `tests/test_build.py`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
+PAGE = '''::: masthead {byline="Fuente: `tests/test_build.py`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
 # La página construida desde un spec
 
 Tres preguntas abiertas y una decisión cerrada.
@@ -680,7 +680,7 @@ try:
             RMAST.replace("Q1", "Q9") + CH, 1, "not in the spec")
     qspec = os.path.join(tmp, "quoted.spec.md")
     with open(qspec, "w", encoding="utf-8") as fh:
-        fh.write('::: masthead {eyebrow="P" visual="none: probe"}\n# Quoted\n\nX\n:::\n\n'
+        fh.write('::: masthead {visual="none: probe"}\n# Quoted\n\nX\n:::\n\n'
                  + ITEM_QUOTED + '\n::: notes {title="Notas"}\n:::\n')
     r = subprocess.run([sys.executable, BUILD, qspec, "-o",
                         os.path.join(tmp, "quoted.html"), "--check"],
@@ -1181,7 +1181,7 @@ try:
     # (`gallery` takes no body); the page built with it must pass the gate.
     lspec = os.path.join(tmp, "lead.spec.md")
     with open(lspec, "w", encoding="utf-8") as fh:
-        fh.write('::: masthead {eyebrow="P" visual="none: probe"}\n# Lead\n\nX\n:::\n\n'
+        fh.write('::: masthead {visual="none: probe"}\n# Lead\n\nX\n:::\n\n'
                  '::: gallery {#G1 title="Galería audit" rows="rows.json" root="%s"}\n'
                  'LEADMARK context the brief placed before the tiles.\n:::\n\n'
                  '::: notes {title="Notas"}\n:::\n' % checkout)
@@ -2012,7 +2012,7 @@ try:
     # before `::: group`, it swallowed every later block and the page still built
     # with "artifact contract OK": no item, one <pre>. The build now names the
     # fence's opening line, and --check refuses when a `:::` open went into it.
-    head = ('::: masthead {eyebrow="F" byline="Fuente: test" '
+    head = ('::: masthead {byline="Fuente: test" '
             'visual="none: formato"}\n# Página\n\nUna pregunta.\n:::\n\n')
     tail = ('::: group {#G1 title="Grupo"}\n::: item {#Q1 title="P"}\n'
             'Situación hoy. ¿Qué hacemos?\n\n- A {recommended}\n- B\n:::\n:::\n\n'
@@ -2400,7 +2400,7 @@ try:
     # without one, like a flag that ran its guard when it never did.
     nspec = os.path.join(tmp, "nr.spec.md")
     with open(nspec, "w", encoding="utf-8") as fh:
-        fh.write('::: masthead {eyebrow="P" visual="none: probe"}\n# NR\n\nX\n:::\n\n'
+        fh.write('::: masthead {visual="none: probe"}\n# NR\n\nX\n:::\n\n'
                  '::: notes {title="Notas"}\n:::\n')
     r = subprocess.run([sys.executable, BUILD, nspec, "--new-round"],
                        capture_output=True, text=True)
@@ -2417,7 +2417,7 @@ try:
         fh.write("- language: es-MX\n")
     rspec = os.path.join(rproj, "p.spec.md")
     with open(rspec, "w", encoding="utf-8") as fh:
-        fh.write('::: masthead {eyebrow="P" visual="none: probe" work-id="BL-721"}\n# Regional\n\nX\n:::\n\n'
+        fh.write('::: masthead {visual="none: probe" work-id="BL-721"}\n# Regional\n\nX\n:::\n\n'
                  '::: notes {title="Notas"}\n:::\n')
     r = subprocess.run([sys.executable, BUILD, rspec, "-o",
                         os.path.join(rproj, ".context", "reports", "bl-721.html")],

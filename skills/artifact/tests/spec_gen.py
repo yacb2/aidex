@@ -399,7 +399,13 @@ class _Gen:
         if self.lang == "en":
             attrs.append(("lang", "en"))
         if self.r.random() < 0.3:
-            attrs.append(("eyebrow", self.w(2)))
+            eyebrow = self.w(2)
+            # BL-974: a consultation's eyebrow must name a round (the generated
+            # pages have no work-id), so the author-eyebrow path stays covered.
+            # The draw stays the same either way, so every seed keeps its stream.
+            if consult:
+                eyebrow += " · %s 1" % ("round" if self.lang == "en" else "ronda")
+            attrs.append(("eyebrow", eyebrow))
         if self.r.random() < 0.3:
             attrs.append(("byline", "aidex"))
         if consult:

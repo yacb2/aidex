@@ -334,10 +334,12 @@ brow "Consulta · ronda 4"
 nrbuild --new-round --no-reply >/dev/null && [[ "$(round_of "$NRG")" == "4" && "$(shown_of "$NRG")" == "4" ]] \
   && ok "(h) a failed --no-reply wrap then the fixed one advance the round once (3 -> 4)" \
   || fail "(h) failed-then-fixed --no-reply wraps landed round '$(round_of "$NRG")', rail '$(shown_of "$NRG")'"
-# (d) passes: an eyebrow with no round, and English "round 3" over consult-round 3
+# (d) BL-974: an eyebrow with no round now FAILS (it passed before: that was the gap);
+# English "round 3" over consult-round 3 passes
 brow "Consulta · cifras declaradas"
-nrbuild >/dev/null && ok "(h) an eyebrow naming no round passes" \
-  || fail "(h) an eyebrow with no round failed the build"
+out="$(nrbuild)"; rc=$?
+[[ $rc -ne 0 && "$out" == *"names no round"* ]] && ok "(h) an eyebrow naming no round FAILS (BL-974)" \
+  || fail "(h) an eyebrow with no round exited $rc: $out"
 sed -i.bak 's/^::: masthead {lang="en" visual/::: masthead {lang="en" eyebrow="Consultation · round 3" visual/' "$SP"
 SPA="$TMP/reports/.aidex-artifact-prev/s.answered.html"
 snap="$(cat "$SPA")"
@@ -379,8 +381,9 @@ out="$(ibuild)"; rc=$?
 
 # An eyebrow BELOW the meta on a plain wrap (the meta came from a reply): the message
 # offers only the eyebrow fix, because --no-reply can only raise the meta.
-newpage below "Consulta · cifras"
+newpage below "Consulta · ronda 1"
 printf 'Q1: bien\n' | bash "$SAVE" "$IG" - >/dev/null 2>&1
+ibrow "Consulta · ronda 2"
 ibuild --new-round >/dev/null || fail "(i) below: --new-round over the reply failed"
 ibrow "Consulta · ronda 1"
 out="$(ibuild)"; rc=$?; line="$(eyebrow_line "$out")"

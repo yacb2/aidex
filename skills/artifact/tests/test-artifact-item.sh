@@ -140,7 +140,7 @@ bash "$ITEM" put "$TMP/reports/page.html" c1 "$TMP/c1-new.html" > "$TMP/put.out"
   || fail "put c1 exits non-zero: $(cat "$TMP/put.out")"
 assert_only_unit_changed "$TMP/before.body" "$PREV/page.html.staged.body" "$TMP/c1.html" "$TMP/c1-new.html" \
   "put replaces the item and leaves every other byte alone"
-grep -q "^next: .*wrap-report.sh --title 'Probe page' --lang en --in .*page.html.staged.body --out .*reports/page.html$" "$TMP/put.out" \
+grep -q "^next: .*wrap-report.sh --title 'round 1 · Probe page' --lang en --in .*page.html.staged.body --out .*reports/page.html$" "$TMP/put.out" \
   && ok "put prints the wrap command to run next, with the page's own title and lang" \
   || fail "put's next-step line is wrong: $(grep next "$TMP/put.out")"
 grep -q "c1 · [0-9]* B -> [0-9]* B" "$TMP/put.out" \

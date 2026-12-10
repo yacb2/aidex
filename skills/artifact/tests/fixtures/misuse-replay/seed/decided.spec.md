@@ -1,4 +1,4 @@
-::: masthead {eyebrow="Fixture · misuse replay" byline="Fuente: `tests/fixtures/misuse-replay`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
+::: masthead {byline="Fuente: `tests/fixtures/misuse-replay`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
 # Una consulta ya decidida
 
 Una pregunta cerrada, para repetir el veredicto sin cambiar el spec.

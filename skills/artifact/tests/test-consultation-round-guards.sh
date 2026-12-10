@@ -496,7 +496,7 @@ cat > "$FL/pages/rows.json" <<'J'
 {"gallery": "audit", "variants": ["light-desktop"], "rows": [
  {"cell": "with-data", "variant": "light-desktop", "kind": "review", "look": "The header", "before": "shots/a.png", "after": "actual/a.png"}]}
 J
-printf '::: masthead {eyebrow="Rev" byline="aidex"}\n# Galeria prueba\n\nRevisa las capturas.\n:::\n\n::: gallery {#E title="Galeria audit" rows="rows.json"}\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$FL/pages/p.spec.md"
+printf '::: masthead {byline="aidex"}\n# Galeria prueba\n\nRevisa las capturas.\n:::\n\n::: gallery {#E title="Galeria audit" rows="rows.json"}\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$FL/pages/p.spec.md"
 build() { (cd "$FL" && python3 "$SKILL/scripts/spec_build.py" pages/p.spec.md -o pages/p.html "$@") > "$TMP/fl.out" 2>&1; }
 build; rc1=$?
 printf '%s' '### audit-with-data-light-desktop · audit · with-data · light-desktop
@@ -533,7 +533,7 @@ wflow() {  # wflow <name> <reply> <rows.py mutation of d for round 2>; leaves rc
  {"cell": "with-data", "variant": "light-desktop", "kind": "review", "look": "The header", "before": "shots/a.png", "after": "actual/a.png"},
  {"cell": "loaded", "variant": "light-desktop", "kind": "unrequested", "look": "The rows", "before": "shots/a.png", "after": "actual/a.png"}]}
 J
-  printf '::: masthead {eyebrow="Rev" byline="aidex" visual="none: a layout probe"}\n# Galeria prueba\n\nRevisa las capturas.\n:::\n\n::: group {#G1 title="Decision" eyebrow="Q"}\n::: item {#Q14 title="Forma de Inicio"}\n?\n\n- B\n- C {recommended}\n:::\n:::\n\n::: gallery {#E title="Galeria audit" rows="rows.json"}\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$W/pages/p.spec.md"
+  printf '::: masthead {byline="aidex" visual="none: a layout probe"}\n# Galeria prueba\n\nRevisa las capturas.\n:::\n\n::: group {#G1 title="Decision" eyebrow="Q"}\n::: item {#Q14 title="Forma de Inicio"}\n?\n\n- B\n- C {recommended}\n:::\n:::\n\n::: gallery {#E title="Galeria audit" rows="rows.json"}\n:::\n\n::: notes {title="Notas generales"}\n:::\n' > "$W/pages/p.spec.md"
   (cd "$W" && python3 "$SKILL/scripts/spec_build.py" pages/p.spec.md -o pages/p.html) > "$TMP/wt-$n.out" 2>&1 || { wrc=99; return; }
   printf '%s' "$2" | bash "$SAVE_REPLY" "$W/pages/p.html" >/dev/null
   python3 - "$W/pages/rows.json" "$3" <<'PY'
