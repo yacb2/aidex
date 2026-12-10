@@ -108,7 +108,9 @@ Steps 1-4 of the final phase stay in `SKILL.md`; these are steps 5-10.
    commit. Close-out never merges, so write the post-merge sequence into the final summary,
    slug filled in: project gate on the merged trunk (when one is declared), then
    `worktree.sh down <slug> --delete-branch` (for an `EnterWorktree` checkout,
-   `git worktree remove` plus `git branch -d`). Whoever merges runs it right after the merge;
+   `git worktree remove` plus `git branch -d`; when `-d` refuses a squash-merged branch, use
+`-D` only if the branch tip equals the head `gh pr list --head <branch> --state merged --json
+headRefOid` prints, the check `--delete-branch` runs). Whoever merges runs it right after the merge;
    when the merge was pre-authorized at Orient, that is this run, after step 10.
 
 10. **Notify completion.** If `~/.claude/scripts/notify.sh` exists and is executable,

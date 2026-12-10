@@ -38,6 +38,7 @@ cat > "$GHBIN/gh" <<'GH'
 #!/bin/sh
 [ "${GH_FAIL:-0}" = 1 ] && { echo "gh: authentication required" >&2; exit 1; }
 [ "$1 $2" = "pr list" ] || { echo "stub: unexpected gh $*" >&2; exit 2; }
+[ -n "${GH_RAW:-}" ] && { printf '%s\n' "$GH_RAW"; exit 0; }
 [ -e .git ] || { echo "stub: not run inside the participant repo ($PWD)" >&2; exit 1; }
 head=""; state=""
 while [ $# -gt 0 ]; do
@@ -70,6 +71,7 @@ nogh_path() {
 #                 local object (a PR head updated on the forge, then squashed)
 #        lock   = refs/heads/wt/s.lock exists, so even `-D` fails
 #        de     = `down` runs under LC_ALL=de_DE.UTF-8 (git translates its refusal)
+#        blank  = gh prints only whitespace (no oid at all)
 #      | pattern the output must NOT contain (optional)
 #      The branch gets three commits; PR lines name them FIRST/SECOND/THIRD, the
 #      branch tip as TIP, and a commit this clone does not have as FAKE.
@@ -102,6 +104,7 @@ row() {
     *)       path="$BIN:$GHBIN:$PATH" ;;
   esac
   out="$( cd "$P" && GH_PRS="$TMP/prs-$name" GH_FAIL="$([[ $gh == fail ]] && echo 1 || echo 0)" \
+          GH_RAW="$([[ $flag == blank ]] && printf ' ')" \
           env ${lc:+LC_ALL=$lc LANG=$lc} PATH="$path" bash "$WT" down s --force --delete-branch 2>&1 )"; rc=$?
   out="$(grep -i 'branch' <<<"$out")"   # the teardown chatter is not this test's subject
   [[ "$rc" -eq 0 ]] || fail "$name: the teardown succeeded, so down must exit 0, got $rc: $out"
@@ -138,6 +141,7 @@ row nogh     missing 'merged wt/s TIP'                      kept    'kept branch
 row busy     stub    'merged wt/s TIP'                      kept    "$BUSY" busy
 row busynopr stub    ''                                     kept    "$BUSY" busy
 row busynogh missing 'merged wt/s TIP'                      kept    "$BUSY" busy
+row blank    stub    ''                                     kept    'kept branch wt/s in backend — [a-z]' blank
 row locked   stub    'merged wt/s TIP'                      kept    'kept branch wt/s .*git branch -D failed.*lock' lock
 # The squash gate reads git's English refusal, so it must not depend on the
 # caller's locale. Only meaningful where git ships a German translation.

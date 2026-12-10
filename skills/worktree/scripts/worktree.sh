@@ -1653,7 +1653,7 @@ if [[ "$cmd" == "down" ]]; then
             err "--delete-branch: $b has no .wt-branch — this worktree pre-dates the file"
           fi
           err "  its checkout is on '${brname:-detached HEAD}', which is NOT proof of what it was created with"
-          err "  delete it yourself once you know:  git -C $ROOT/$pp branch -d <branch>"
+          err "  delete it yourself once you know:  git -C $(printf '%q' "$ROOT/$pp") branch -d <branch>"
           BRANCH_UNRESOLVED=1
         fi
       elif [[ "$want" != "$brname" ]]; then
@@ -1768,13 +1768,14 @@ if [[ "$cmd" == "down" ]]; then
           if ! git -C "$ROOT/$repo" cat-file -e "$h^{commit}" 2>/dev/null; then
             why="its tip differs from the merged PR head, which this clone does not have"
           elif git -C "$ROOT/$repo" merge-base --is-ancestor "$tip" "$h"; then
-            why="its tip is behind the merged PR head, so nothing here is unmerged; if sure, delete it by hand: git -C $ROOT/$repo branch -D $br"
+            why="its tip is behind the merged PR head, so nothing here is unmerged; if sure, delete it by hand: git -C $(printf '%q' "$ROOT/$repo") branch -D $(printf '%q' "$br")"
             break
           elif [[ -z "$why" ]]; then
             why="its tip moved past the merged PR head: it holds commits the PR did not merge"
           fi
         done
-        warn "kept branch $br in $repo — $why"
+        # gh output holding no oid at all leaves the loop without a reason.
+        warn "kept branch $br in $repo — ${why:-gh printed no usable merged PR head}"
       elif out="$(git -C "$ROOT/$repo" branch -D "$br" 2>&1)"; then
         ok "deleted branch $br in $repo — its tip is the head of a merged PR (squash or rebase merge)"
       else
