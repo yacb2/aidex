@@ -27,6 +27,16 @@ clipboard holds exactly `bytes` bytes before it pastes, and may use `files` to m
 screenshots the reply references. If the clipboard write fails nothing is opened and the
 usual copy-failure fallback shows.
 
+**The reply key (BL-986).** Beside every `reply-url` meta the wrap writes
+`<meta name="reply-key" content="K">`, K 32 lowercase hex chars, and the composer then makes
+`<!-- reply-key: K -->` the second line of every copied reply (after `# <title>`, before the
+blank line; no meta, no line). K is kept across rebuilds of the same round of the same work id
+(the page on disk has the same `work-id` and `consult-round` as the build) and changes with a
+new round, another work id or a page with no valid key; a failing wrap leaves the page and its
+key on disk. A handler compares keys only when BOTH the reply and the page file on disk carry a valid key
+(a rebuild that only changed the title then does not break the send); otherwise the title line
+decides. A key the wrap's input already carries is dropped: the wrap alone sets it.
+
 **Screenshots in an answer box**, only with the `reply-url` meta. Pasting an image into, or
 dropping an image file on, any reply textarea converts it to PNG, saves it as a download named
 `<safe stem>-<item id or "notas">-<YYYYMMDD-HHMMSS>[-n].png` (safe stem: the page file name

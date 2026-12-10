@@ -18,6 +18,7 @@ import html
 from html.parser import HTMLParser
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -178,6 +179,44 @@ def _round_of(path):
     except OSError:
         return 0
     return int(next(g for g in m.groups() if g is not None)) if m else 0
+
+
+REPLY_URL_META = re.compile(
+    r'<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*\bname\s*=\s*["\']?reply-url["\']?(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', re.I)
+REPLY_KEY_META = re.compile(
+    r'<meta\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*\bname\s*=\s*["\']?reply-key["\']?(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', re.I)
+REPLY_KEY = re.compile(r"[0-9a-f]{32}\Z")
+
+
+def with_reply_key(body, outfile, this_round):
+    """BL-986: beside a `reply-url` meta, the `reply-key` meta (the per-round
+    secret the open tab and a rebuild of the same round share, so the URL handler
+    can vouch for a reply from a tab opened before that rebuild).
+
+    The key on disk is kept only for the same work id AND the same round number;
+    anything else (no page, no key, a malformed key, another work, another round,
+    an unreadable file) draws a new one. Read from the file on disk, which a
+    failing wrap leaves as it was, so a failed wrap never changes the key."""
+    # A key the body brings is never trusted: the per-round rule below owns it.
+    body = REPLY_KEY_META.sub("", body)
+    url = REPLY_URL_META.search(body)
+    if not url:
+        return body
+    key = ""
+    if outfile and this_round:
+        try:
+            old = open(outfile, encoding="utf-8").read()
+            m = REPLY_KEY_META.search(old)
+            kept = (re.search(r'\bcontent\s*=\s*"([^"]*)"', m.group(0)) if m else None)
+            if (kept and REPLY_KEY.match(kept.group(1))
+                    and work_id_of(old) == work_id_of(body)
+                    and _round_of(outfile) == this_round):
+                key = kept.group(1)
+        except (OSError, UnicodeDecodeError):
+            pass
+    key = key or secrets.token_hex(16)
+    return (body[:url.end()] + f'\n<meta name="reply-key" content="{key}">'
+            + body[url.end():])
 
 
 def _has_surface(path):
@@ -1303,6 +1342,7 @@ def main():
                   f"--new-round. If you are opening the next round without a reply, "
                   f"add --no-reply.", file=sys.stderr)
             return 1
+    body = with_reply_key(body, args.outfile, this_round)
     body = stamp_decided_rounds(body, args.outfile, this_round)
     title = args.title
     if surface and this_round:

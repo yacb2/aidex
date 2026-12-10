@@ -2162,7 +2162,10 @@
     });
     save();
     /* Every copy path starts with the page's name: a reply pasted into the wrong session is then visible. */
-    var text = '# ' + document.title.replace(/\s+/g, ' ').trim() + '\n\n' + r.markdown;
+    /* BL-986: with a reply-key meta (the wrap writes one per round beside reply-url) the key is line 2, so the
+     * handler can vouch for the reply by it even when a rebuild changed the title on disk. */
+    var replyKey = metaContent('reply-key');
+    var text = '# ' + document.title.replace(/\s+/g, ' ').trim() + '\n' + (replyKey ? '<!-- reply-key: ' + replyKey + ' -->\n' : '') + '\n' + r.markdown;
     var sent = r.answered + r.fixed + r.accepted + r.reports;   /* a defect report alone is no answer (BL-711) but it travels, so it counts as sent */
     var msg = (sent ? L.copied(sent) : L.copiedNotes) + (r.blank.length ? L.blankList(r.blank) : L.noneBlank);
 

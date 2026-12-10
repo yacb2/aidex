@@ -6013,8 +6013,17 @@ window.addEventListener('DOMContentLoaded', async function () {
   if (send) send.click();
   await wait(100);
   var rejNav = proto() - nav0, rejBox = document.querySelector('textarea.kit-copy-fallback') ? 1 : 0;
+  /* The copy button, with a working clipboard again: its text must carry the same second line as the send's. */
+  var cc = '';
+  Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: function (s) { cc = s; return Promise.resolve(); } } });
+  document.getElementById('consult-copy').click();
+  await wait(100);
+  /* The title is serialised with < and > escaped, so the comment delimiters are swapped for [[ ]] to compare them whole. */
+  var l2 = function (t) { return (t.split('\n')[1] || '').replace('<!-- ', '[[').replace(' -->', ']]'); };
+  var l3 = function (t) { return t.split('\n')[2] === '' ? 'blank' : 'noblank'; };
   var parts = [
-    'B956', 'T0=' + T0, 'SEND=' + (send ? 1 : 0), 'SENDEND=' + (sendEnd ? 1 : 0),
+    'B956', 'T0=' + T0, 'SL2=' + l2(first.cap || cap), 'SL3=' + l3(first.cap || cap), 'CL2=' + l2(cc), 'CL3=' + l3(cc), 'SEND=' + (send ? 1 : 0), 'SENDEND=' + (sendEnd ? 1 : 0),
     'SENDLABEL=' + (send ? send.textContent : ''),
     'OVER=' + over, 'DROP=' + dropped, 'Q2=' + q2.value.replace(/\n/g, '~'),
     'TEXTPASTE=' + textPaste, 'P1=' + p1, 'P1B=' + p1b, 'P2=' + p2,
@@ -6068,8 +6077,13 @@ for v in plain meta noid sp; do
   bash "$WRAP" --title "BL-956 · probe" --lang es --out "$out" < "$TMP/b956-$v-full.html" > "$TMP/b956-$v.log" 2>&1 \
     || fail "BL-956: the $v probe page failed to wrap: $(grep -E '^  (FAIL|NOTE)' "$TMP/b956-$v.log" | sed -n 1,4p)"
 done
+# BL-986: the same page without the reply-key meta (a page built before the key existed).
+sed 's|<meta name="reply-key" content="[0-9a-f]*">||' "$TMP/reports/2026-12-07-bl-956-meta.html" > "$TMP/reports/2026-12-07-bl-956-nokey.html"
+K986="$(grep -o '<meta name="reply-key" content="[0-9a-f]*"' "$TMP/reports/2026-12-07-bl-956-meta.html" | sed 's/.*content="//; s/"$//')"
+cmp -s "$TMP/reports/2026-12-07-bl-956-meta.html" "$TMP/reports/2026-12-07-bl-956-nokey.html" \
+  && fail "BL-986: the built page carries no reply-key meta to strip for the keyless probe"
 # The slow script goes in after the wrap: the contract refuses an external script in a built page.
-hold_ms=(plain 2 noid 2 sp 3 meta 12)
+hold_ms=(plain 2 noid 2 sp 3 meta 12 nokey 12)
 while (( ${#hold_ms[@]} )); do
   v="${hold_ms[0]}"; ms="${hold_ms[1]}"; hold_ms=("${hold_ms[@]:2}")
   pg="$TMP/reports/2026-12-07-bl-956-$v.html"; [[ $v == sp ]] && pg="$TMP/reports/2026-12-07-bl-956 é.html"
@@ -6095,8 +6109,11 @@ b1="$(b956 meta)"
 [[ "$b1" == *"B956|"* ]] || fail "BL-956: the meta page did not run its probe: $b1"
 [[ "$b1" == *"|SEND=1|SENDEND=1|SENDLABEL=Enviar a la sesión|"* ]] \
   || fail "BL-956: with both metas the page must carry 'Enviar a la sesión' in the rail bar and the end bar: $b1"
-[[ "$b1" == *"|FIRSTLINE=# BL-956 · ronda 1 · probe#blank|"* ]] \
-  || fail "BL-956: the copied reply must start with '# <document.title>' and a blank line: $b1"
+[[ "$b1" == *"|FIRSTLINE=# BL-956 · ronda 1 · probe#"* ]] \
+  || fail "BL-956: the copied reply must start with '# <document.title>': $b1"
+[[ "$K986" =~ ^[0-9a-f]{32}$ ]] || fail "BL-986: the wrap gave the page no reply-key meta of 32 hex chars: '$K986'"
+[[ "$b1" == *"|SL2=[[reply-key: $K986]]|SL3=blank|CL2=[[reply-key: $K986]]|CL3=blank|"* ]] \
+  || fail "BL-986: with a reply-key meta, the send's and the copy's text carry '<!-- reply-key: K -->' as line 2, then a blank line: $b1"
 [[ "$b1" == *"|FIRSTHREF=hammerspoon://aidexreply#false|"* ]] \
   || fail "BL-956: the first send must open the configured URL, with no files= before any screenshot: $b1"
 [[ "$b1" == *"|TO=BL-956|"* && "$b1" == *"|PAGE=/tmp/composer-fn-"*"/reports/2026-12-07-bl-956-meta.html|"* ]] \
@@ -6105,6 +6122,13 @@ by="${b1#*|BYTES=}"; by="${by%%|*}"
 [[ "${by%/*}" =~ ^[0-9]+$ && "${by%/*}" == "${by#*/}" ]] \
   || fail "BL-956: bytes= must equal the UTF-8 byte length of the clipboard text (accented text included): $by"
 [[ "$b1" == *"|HASTEXT=false|"* ]] || fail "BL-956: the reply text must not travel in the URL: $b1"
+rm -rf "$TMP/profile"
+b3="$(b956 nokey)"
+[[ "$b3" == *"|FIRSTLINE=# BL-956 · ronda 1 · probe#blank|"* && "$b3" == *"|SL2=|"* && "$b3" == *"|CL2=|"* ]] \
+  || fail "BL-986: without a reply-key meta the reply is as before: '# <title>', a blank line, no key line (send and copy): $b3"
+by3="${b3#*|BYTES=}"; by3="${by3%%|*}"
+[[ "${by3%/*}" =~ ^[0-9]+$ && "${by3%/*}" == "${by3#*/}" ]] \
+  || fail "BL-986: bytes= must equal the clipboard text's UTF-8 length on a keyless page too: $by3"
 [[ "$b1" == *"|TEXTPASTE=0|"* && "$b1" == *"|P1=1|P1B=1|P2=1|"* ]] \
   || fail "BL-956: a text paste must stay untouched and an image paste must be taken over: $b1"
 [[ "$b1" == *"|BLOBS=image/png,image/png,image/png,image/png,image/png|"* ]] \
