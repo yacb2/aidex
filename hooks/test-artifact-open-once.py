@@ -439,6 +439,96 @@ def open_page_cells():
         check("open-page.sh as an argument is not an open", (rc, d), (0, ""))
 
 
+def reload_cells():
+    """Open-then-grade: a fix round rebuilds the page after the open. `open-page.sh` of a page
+    rebuilt since its last open this turn is a reload and is allowed; plain `open` (a new tab),
+    a reload with no rebuild, and an old 2-field state line keep the per-turn rule."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    script = "bash \"/x/skills/artifact/scripts/open-page.sh\""
+    with tempfile.TemporaryDirectory() as home, \
+            tempfile.TemporaryDirectory(dir=here) as pages:
+        tr = os.path.join(home, "t.jsonl")
+        transcript(tr, 1)
+
+        def fresh(name):
+            path = os.path.join(pages, name)
+            open(path, "w").write("<p>x</p>")
+            os.utime(path, (1000, 1000))
+            return path
+
+        def rebuild(path, mtime):
+            os.utime(path, (mtime, mtime))
+
+        def go(cmd, sess):
+            return run(cmd, home, session=sess, transcript_path=tr)
+
+        page = fresh("a.html")
+        check("reload: first open-page.sh allowed", go("%s %s" % (script, page), "rl1")[:2], (0, ""))
+        rc, d, out = go("%s %s" % (script, page), "rl1")
+        check("reload: no rebuild, refused", (rc, d), (0, "deny"))
+        check("reload: the refusal says a reload is allowed after a rebuild",
+              "A reload is allowed after the page is rebuilt" in out, True)
+        rebuild(page, 2000)
+        check("reload: rebuilt page, open-page.sh allowed", go("%s %s" % (script, page), "rl1")[:2], (0, ""))
+        check("reload: a second reload with no further rebuild is refused",
+              go("%s %s" % (script, page), "rl1")[1], "deny")
+        rebuild(page, 3000)
+        check("reload: a second rebuild allows another reload", go("%s %s" % (script, page), "rl1")[:2], (0, ""))
+        rebuild(page, 4000)
+        check("reload: a rebuilt page is still refused to a bare open",
+              go("open %s" % page, "rl1")[1], "deny")
+        go("%s %s" % (script, page), "rl1")   # records the 4000 build
+        rc, d, out = go("wrap-report.sh --out %s && %s %s" % (page, script, page), "rl1")
+        check("reload: a rebuild chained with the reload is refused, saying to use its own command",
+              (d, "in its own command" in out), ("deny", True))
+
+        page2 = fresh("b.html")
+        go("open %s" % page2, "rl2")
+        rebuild(page2, 2000)
+        check("reload: plain open twice with a rebuild between is refused",
+              go("open %s" % page2, "rl2")[1], "deny")
+        page3 = fresh("c.html")
+        go("%s %s" % (script, page3), "rl3")
+        rebuild(page3, 2000)
+        check("reload: a bare open after open-page.sh and a rebuild is refused",
+              go("open %s" % page3, "rl3")[1], "deny")
+        check("reload: open-page.sh P && open P with a rebuild is still refused",
+              go("%s %s && open %s" % (script, page3, page3), "rl3")[1], "deny")
+
+        page5 = fresh("e.html")
+        go("open %s" % page5, "rl5")
+        rebuild(page5, 2000)
+        check("reload: plain open first, rebuild, then open-page.sh is allowed",
+              go("%s %s" % (script, page5), "rl5")[:2], (0, ""))
+
+        # wrap && open-page.sh recorded by PostToolUse carries the mtime too (it is the last line).
+        page6 = fresh("f.html")
+        cmd = "bash wrap-report.sh --title T --in b.html --out %s && %s %s" % (page6, script, page6)
+        event("PostToolUse", home, tr, session="rl6", tool_name="Bash", tool_input={"command": cmd})
+        rebuild(page6, 2000)
+        check("reload: after a compound wrap+open-page.sh, a rebuilt page reloads",
+              go("%s %s" % (script, page6), "rl6")[:2], (0, ""))
+
+        # A filename holding a tab is still tracked as that file.
+        tabbed = fresh("t\tab.html")
+        check("reload: tab-named page, first open", go("open '%s'" % tabbed, "rl7")[:2], (0, ""))
+        check("reload: tab-named page, second open in the turn is refused",
+              go("open '%s'" % tabbed, "rl7")[1], "deny")
+
+        # An old 2-field line has no mtime: the plain per-turn rule applies.
+        page4 = fresh("d.html")
+        state_dir = os.path.join(home, ".claude", "aidex", "open-once")
+        os.makedirs(state_dir, exist_ok=True)
+        with open(os.path.join(state_dir, "rl4.tsv"), "w") as fh:
+            fh.write("1\t%s\n" % page4)
+        rebuild(page4, 2000)
+        check("reload: an old 2-field line keeps the old rule", go("%s %s" % (script, page4), "rl4")[1], "deny")
+
+        # A new user message still releases everything.
+        transcript(tr, 2)
+        check("reload: a new user message releases a refused page", go("%s %s" % (script, page2), "rl2")[:2], (0, ""))
+
+
 def main():
     if not os.path.exists(HOOK):
         print("no hook at %s" % HOOK)
@@ -662,6 +752,8 @@ def main():
     cfg_cells()
 
     open_page_cells()
+
+    reload_cells()
 
     print("%s — artifact open-once: %d passed, %d failed"
           % ("FAIL" if FAIL else "OK", PASS, FAIL))

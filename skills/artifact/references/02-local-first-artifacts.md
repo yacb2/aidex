@@ -50,7 +50,7 @@ pointing into its section. The §0-§7b numbers are the steps of `route-b.md`, �
      reports; never hand over a failing file. It also NOTEs neighbours that drifted.
      Then the quality loop.
   6. Link the page from its anchor, set `artifact-anchor`, state the absolute path in
-     the reply, open it with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` (§6-7). It opens the page once; a second call in the same turn is refused, so say the fixes continue and the owner should reload. Each later round started by the owner's reply re-runs it and reloads the same tab instead of adding one.
+     the reply, open it with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` (§6-7). It opens the page once; after each fix round's rebuild, re-run it in its own command once the rebuild has finished: it reloads the open tab and the reader's marks stay.
 - **The quality loop** — both routes, before anything is handed over:
   `render-probe.sh --shots`, then the `artifact-grader` agent, fix and repeat until it
   scores 9, at most 3 rounds (§ The quality loop).

@@ -463,7 +463,7 @@ anchor (§3.2 of `00-global.md`).
 
 ### 7. Open it locally
 
-Open and re-open a page with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` — after § The quality loop, never before it. It opens the page once; a second call in the same turn is refused, so if the quality loop is still fixing the page, say the fixes continue and the owner should reload. Each later round started by the owner's reply re-runs it and reloads the same tab instead of adding one.
+Open and re-open a page with `bash "${CLAUDE_SKILL_DIR}/scripts/open-page.sh" <page>.html` — after § The quality loop, never before it. It opens the page once; after each fix round's rebuild, re-run it in its own command once the rebuild has finished: it reloads the open tab and the reader's marks stay.
 
 ### 7b. Width, measure and tables (kit v9, one width since v19)
 

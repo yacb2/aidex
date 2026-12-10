@@ -185,7 +185,10 @@ reasoning; this is the map.
 1. **Once per user turn** (BL-294, 2026-09-01). A path already `open`ed since the last
    thing the user said is refused. Per turn and never per session, because a
    consultation page is contractually re-wrapped and re-opened every time the reader
-   answers; blocking that loop would train the override into a habit.
+   answers; blocking that loop would train the override into a habit. One exception:
+   `open-page.sh` of a page rebuilt since its last open this turn is a reload and is
+   allowed (the page is opened before the grader, so fix rounds rebuild it afterwards);
+   plain `open`, a reload with no rebuild and a rebuild chained in one command stay refused.
 2. **Not while an agent is still building it** (2026-09-20). A page with a fresh
    `<dir>/.aidex-artifact-prev/<page>.building` beside it is refused, with the message
    that only the agent's hand-back ends a build. The lock is written by
@@ -230,7 +233,7 @@ hook decides as `systemMessage`; it is never an answer of its own. Printing it
 separately and falling through wrote two objects on stdout, which parse as neither —
 and the verdict in the second one was lost.
 
-**Tests:** `python3 test-artifact-open-once.py` — 114 checks, self-contained. The refusal
+**Tests:** `python3 test-artifact-open-once.py` — 151 checks, self-contained. The refusal
 cells are the cheap half; the allow cells are the point (consultation loop, a different
 page, a URL, a non-`open` command, a stale lock, and five fail-open paths). The
 producing half of the lock is `skills/artifact/tests/test-build-lock.sh`.

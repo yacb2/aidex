@@ -35,7 +35,19 @@
 # the transcript as a user entry, so it also releases the budget. It is rare, and erring
 # toward allowing an open is the right direction for a friction guard.
 #
-# State: ${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/open-once/<session>.tsv, one "<turn>\t<path>" line per open.
+# THE ONE EXCEPTION TO THE PER-TURN RULE (open-then-grade). The artifact skill opens a page
+# BEFORE the grader runs, so a fix round rebuilds the page after the open, in the same turn.
+# Refusing the `open-page.sh` that reloads the tab left the owner on the stale build (and the
+# page's send button later refused the reply, the title having changed). So a repeat in the
+# same turn is allowed when it is `open-page.sh` (in Edge or Chrome it reloads the tab already
+# showing the page and adds none; its fallback opens a tab) AND the file is newer than at the
+# last open of it this turn. Plain `open` adds a tab and keeps the old rule; a reload with no
+# rebuild in between is refused as before. A rebuild chained with the reload in ONE command is
+# refused too: this check runs before the rebuild, so the reload goes in its own command.
+#
+# State: ${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/open-once/<session>.tsv, one
+# "<turn>\t<path>\t<mtime>" line per open (the page file mtime at that open; an old
+# 2-field line has none and keeps the plain per-turn rule).
 # `open-page.sh <page>` (skills/artifact/scripts/open-page.sh, BL-955) is an open too, in every
 # rule below: the per-turn guard, the Stop check, the kit gate and the build lock treat it
 # exactly like `open`, in any spelling (env assignments, any shell, run directly). A path named
@@ -156,6 +168,21 @@ def user_turn(transcript):
                     for c in content):
                 turn += 1
     return turn
+
+
+def parse_row(line):
+    """(turn, path, mtime) of a state line. A 2-field line has no mtime; with 3 or more
+    fields the last is the mtime and the middle ones rejoin into the path (a filename may
+    hold a tab). A last field that is not a number means the whole rest is the path."""
+    parts = line.rstrip("\n").split("\t")
+    if len(parts) < 2:
+        return None
+    if len(parts) >= 3:
+        try:
+            return parts[0], "\t".join(parts[1:-1]), float(parts[-1])
+        except ValueError:
+            pass
+    return parts[0], "\t".join(parts[1:]), None
 
 
 def state_files(data):
@@ -289,7 +316,8 @@ def wrap_events(data):
             if opened:
                 with open(opens, "a") as fh:
                     for p in dict.fromkeys(opened):
-                        fh.write("%d\t%s\n" % (turn, p))
+                        # the wrap has run, so P exists: record its mtime like Pre does
+                        fh.write("%d\t%s\t%r\n" % (turn, p, os.path.getmtime(p)))
         return
     if event != "Stop":
         return
@@ -299,9 +327,9 @@ def wrap_events(data):
         if os.path.isfile(path):
             with open(path) as fh:
                 for line in fh:
-                    parts = line.rstrip("\n").split("\t", 1)
-                    if len(parts) == 2 and parts[0] == str(turn):
-                        found.append(parts[1])
+                    row = parse_row(line)
+                    if row and row[0] == str(turn):
+                        found.append(row[1])
         return found
 
     if "BLOCKED" in rows(wraps):
@@ -517,19 +545,30 @@ try:
     turn = user_turn(transcript)
     state_dir, state, _ = state_files(data)
 
-    seen = set()
+    seen = {}   # path -> mtime recorded at its last open this turn (None: old line)
     if os.path.isfile(state):
         with open(state) as fh:
             for line in fh:
-                parts = line.rstrip("\n").split("\t", 1)
-                if len(parts) == 2 and parts[0] == str(turn):
-                    seen.add(parts[1])
+                row = parse_row(line)
+                if row and row[0] == str(turn):
+                    seen[row[1]] = row[2]
 
-    repeats = [p for p in targets if p in seen] + [p for p in dict.fromkeys(hits) if hits.count(p) > 1 and p not in seen]
+    def rebuilt(p):
+        """A reload through open-page.sh of a page rebuilt since its last open."""
+        if p not in via_script or seen.get(p) is None:
+            return False
+        try:
+            return os.path.getmtime(p) > seen[p]
+        except OSError:
+            return False
+
+    old = [p for p in targets if p in seen and not rebuilt(p)]
+    # a path named twice in one command is a repeat too, rebuilt or not (nothing opened yet)
+    repeats = old + [p for p in dict.fromkeys(hits) if hits.count(p) > 1 and p not in old]
     if repeats:
         lines = ["This file was already opened since the last thing the user said:", ""]
         lines += ["  " + p for p in repeats]
-        if any(p not in seen for p in repeats):
+        if any(p not in old for p in repeats):
             # one command naming the page twice: nothing has opened yet, the deny stops both
             lines += ["",
                       "This command opens the same page twice. Run "
@@ -537,10 +576,12 @@ try:
                       "alone; it opens the page, or reloads the tab already showing it."]
         elif all(p in via_script for p in repeats):
             lines += ["",
-                      "The page was already opened this turn by open-page.sh. Do not call it "
-                      "again: say in your reply that the page changed and the owner should "
-                      "reload that tab; their next message clears this, and the next "
-                      "open-page.sh call then reloads the same tab."]
+                      "The page was already opened this turn by open-page.sh and has not been "
+                      "rebuilt since. A reload is allowed after the page is rebuilt: rebuild "
+                      "it, then run open-page.sh again in its own command, after the "
+                      "rebuild has finished (chained with the rebuild it is refused, "
+                      "because this check runs before the rebuild). Otherwise say in your reply that the "
+                      "owner should reload that tab; their next message clears this."]
         else:
             lines += ["",
                       "skills/artifact/references/route-b.md, step 7 (Open it locally): open the page ONCE, when it "
@@ -562,7 +603,7 @@ try:
     os.makedirs(state_dir, exist_ok=True)
     with open(state, "a") as fh:
         for p in targets:
-            fh.write("%d\t%s\n" % (turn, p))
+            fh.write("%d\t%s\t%r\n" % (turn, p, os.path.getmtime(p)))
     if stale_msg:
         out({"systemMessage": stale_msg})
 except Exception:
