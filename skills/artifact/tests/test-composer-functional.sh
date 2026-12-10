@@ -6113,7 +6113,7 @@ names_ok() {  # names_ok <comma list> <count> : the screenshots, each named <pag
   local l="$1" want="$2" st='2026-12-07-bl-956-meta' ts='[0-9]{8}-[0-9]{6}' n=0
   [[ "$(tr ',' '\n' <<<"$l" | wc -l | tr -d ' ')" == "$want" ]] || return 1
   for pat in "^$st-Q1-$ts\\.png\$" "^$st-Q1-$ts-2\\.png\$" "^$st-Q2-$ts\\.png\$" "^$st-notes-$ts\\.png\$" "^$st-notas-$ts\\.png\$"; do
-    tr ',' '\n' <<<"$l" | grep -qE "$pat" && n=$((n + 1))
+    tr ',' '\n' <<<"$l" | grep -E "$pat" >/dev/null && n=$((n + 1))
   done
   [[ $n == "$want" ]]
 }
