@@ -2,11 +2,24 @@
 # open-page.sh <page.html> — open a page once, then reload that same tab on every later call.
 #
 # macOS, default browser Microsoft Edge or Google Chrome, and running: one AppleScript call
-# lists every tab (window|tab|URL), open_page_match.py picks the tab showing this page, and a
+# lists every tab (window id|tab index|URL), open_page_match.py picks the tab showing this page, and a
 # second call reloads it (nothing else moves: no raised window, no tab switch). No such tab:
 # a new tab goes at the end of the front window and that window's active tab is set back, so
 # the tab the owner is reading stays in front. Anything else (other browser, not running,
 # osascript refused or failed): plain `${AIDEX_OPEN:-open} <path>`.
+#
+# Optional Edge profile routing: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/aidex/open-page-profiles.tsv,
+# lines `<path prefix><TAB><profile directory name>` (`~` expanded, `#` comments), e.g.
+#   ~/work/<TAB>Profile 2
+# The longest prefix of the page's path picks the profile. With Edge, tab match, reload and the new
+# tab then use only windows of that profile (read from Edge's session files, open_page_profiles.py);
+# none open: `open -na "Microsoft Edge" --args --profile-directory=<dir>` and
+# `opened <path> (new window, profile <dir>)`. No file, no matching line, another browser or any
+# read failure: the behaviour above, unchanged. A chosen profile with Edge not running (or its
+# window list unavailable) also goes to `open -na` with that profile, so it never lands in the
+# last-active one. A profile name must be an exact directory of the user-data dir, else it is ignored.
+# A line `/<TAB>Default` is a catch-all: every page no longer prefix matches goes to Default. Test override: AIDEX_EDGE_USER_DATA.
+#
 # Prints `reloaded <path>` or `opened <path>`. Exit 0 ok, 2 usage, 1 the fallback failed.
 # Test override: AIDEX_OPEN (the fallback opener). The default browser comes from LaunchServices.
 set -u
@@ -37,7 +50,8 @@ case "$default" in
   *) fallback || exit 1; exit 0 ;;
 esac
 
-# One script, three modes (argv: mode, then window/tab indexes or the URL). The app name is
+# One script, four modes (argv: mode, then window id / tab index or the URL). Windows are
+# addressed by id, so reordering them between calls cannot misdirect a reload or a new tab. The app name is
 # written literally so the browser's own dictionary is the one that resolves URL and reload.
 osa() {
   osascript - "$@" 2>/dev/null <<APPLESCRIPT
@@ -46,19 +60,23 @@ on run argv
   tell application "$app"
     if theAction is "list" then
       set out to ""
-      set wi to 0
       repeat with w in windows
-        set wi to wi + 1
         set ti to 0
         repeat with t in tabs of w
           set ti to ti + 1
-          set out to out & wi & "|" & ti & "|" & (URL of t) & linefeed
+          set out to out & (id of w) & "|" & ti & "|" & (URL of t) & linefeed
         end repeat
       end repeat
       return out
     else if theAction is "reload" then
-      tell tab (item 3 of argv as integer) of window (item 2 of argv as integer) to reload
+      tell tab (item 3 of argv as integer) of window id (item 2 of argv as integer) to reload
       return "reloaded"
+    else if theAction is "addto" then
+      set w to window id (item 2 of argv as integer)
+      set prev to active tab index of w
+      tell w to make new tab at end of tabs with properties {URL:(item 3 of argv)}
+      set active tab index of w to prev
+      return "opened"
     else
       if (count of windows) is 0 then
         make new window
@@ -80,16 +98,36 @@ if [ "$list_only" = 1 ]; then
   osa list; exit
 fi
 
+profile=""
+[ "$app" = "Microsoft Edge" ] && profile="$(python3 "$HERE/open_page_profiles.py" choose "$path" 2>/dev/null)"
+# A chosen profile gets its own new window (never the last-active profile's).
+new_window() {
+  open -na "$app" --args "--profile-directory=$profile" "$url" && echo "opened $path (new window, profile $profile)"
+}
+
 if pgrep -x "$app" >/dev/null 2>&1 && rows="$(osa list)"; then
+  mapped="" restricted=0
+  if [ -n "$profile" ] \
+     && mapped="$(printf '%s\n' "$rows" | python3 "$HERE/open_page_profiles.py" windows "$profile" 2>/dev/null)"; then
+    mapped="$(printf '%s ' $mapped)"   # a pipe into tr would hide the python exit status
+    restricted=1
+    rows="$(printf '%s\n' "$rows" | awk -F'|' -v m=" $mapped" 'index(m, " " $1 " ")')"
+  fi
   hit="$(printf '%s\n' "$rows" | python3 "$HERE/open_page_match.py" "$url")"
+  result=""
   if [ -n "$hit" ]; then
     # shellcheck disable=SC2086
     result="$(osa reload $hit)"
-  else
+  elif [ "$restricted" = 0 ]; then
     result="$(osa add "$url")"
+  elif [ -n "${mapped// /}" ]; then
+    result="$(osa addto "${mapped%% *}" "$url")"
+  elif new_window; then
+    exit 0
   fi
   case "$result" in
     reloaded|opened) echo "$result $path"; exit 0 ;;
   esac
 fi
+[ -n "$profile" ] && new_window && exit 0
 fallback || exit 1

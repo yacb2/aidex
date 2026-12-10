@@ -66,6 +66,10 @@ cat > "$STUBS/opener" <<'S'
 #!/bin/sh
 echo "$@" >> "$TMP_LOG/opener.args"; [ "${STUB_OPEN_FAIL:-}" = 1 ] && exit 1; exit 0
 S
+cat > "$STUBS/open" <<'S'
+#!/bin/sh
+echo "$@" >> "$TMP_LOG/open.args"; [ "${STUB_OPEN_NA_FAIL:-}" = 1 ] && exit 1; exit 0
+S
 chmod +x "$STUBS"/*
 
 # plist <bundle-id|none|nokey|nofile>: a HOME whose LaunchServices plist names that default browser.
@@ -139,6 +143,130 @@ run $EDGE bash "$SCRIPT" a b
 
 run com.apple.safari bash -c 'cd "$1" && bash "$2" "my page.html"' _ "$TMP" "$SCRIPT"
 [ "$OUT" = "opened $REAL" ] && ok "relative path resolved to the absolute path" || bad "relative: $OUT"
+
+# --- Edge profile routing: config + a fake Edge user-data dir with synthetic SNSS files ---
+# Rows are `window id|tab|URL`; window 101 is in profile P1, 202 and 404 in P2.
+CFG="$TMP/cfg"; EDGEDATA="$TMP/edge"; PDIR="$(dirname "$REAL")"
+# snss <file> <spec>...: spec `14:<id>` = window bounds command, `0:<id>` = tab->window command,
+# `trunc` = a command cut off mid-payload (claims 17 bytes, 10 present; its id is 303).
+snss() {
+  python3 - "$@" <<'PY'
+import struct, sys
+f, specs = sys.argv[1], sys.argv[2:]
+b = b"SNSS" + struct.pack("<i", 3)
+for sp in specs:
+    if sp == "trunc":
+        b += struct.pack("<HB", 17, 14) + struct.pack("<i", 303) + b"\0" * 5
+        continue
+    c, w = sp.split(":")
+    if c == "14": b += struct.pack("<HB", 17, 14) + struct.pack("<i", int(w)) + b"\0" * 12
+    else:         b += struct.pack("<HB", 9, 0) + struct.pack("<ii", int(w), 5)
+open(f, "wb").write(b)
+PY
+}
+mkprofiles() { # $1 = nop2win: P2 has no session file; else P2 gets the specs in "$@"
+  local nop2=${1:-}; shift
+  rm -rf "$EDGEDATA"; mkdir -p "$EDGEDATA/P1/Sessions" "$EDGEDATA/P2/Sessions"
+  snss "$EDGEDATA/P1/Sessions/Session_1" 14:101 0:101
+  [ "$nop2" = nop2win ] && return
+  [ $# -eq 0 ] && set -- 14:202 0:202 14:404
+  snss "$EDGEDATA/P2/Sessions/Session_1" "$@"
+}
+mkcfg() { rm -rf "$CFG"; mkdir -p "$CFG/aidex"; printf '%b' "$1" > "$CFG/aidex/open-page-profiles.tsv"; }
+prun() { run $EDGE CLAUDE_CONFIG_DIR="$CFG" AIDEX_EDGE_USER_DATA="$EDGEDATA" "$@"; }
+osa_calls() { tr '\n' ';' < "$TMP/log/osa.calls"; }
+open_na() { cat "$TMP/log/open.args" 2>/dev/null; }
+NA_P2="-na Microsoft Edge --args --profile-directory=P2 $URL"
+ROWS_P1="101|1|$URL"$'\n'
+ROWS_P2="202|1|$URL"$'\n'
+LIST_ONLY="- list;"
+
+mkprofiles; mkcfg ""
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] && ok "profiles: empty config is today's behaviour" || bad "empty cfg: $OUT $(osa_calls)"
+rm -rf "$CFG"
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] && ok "profiles: no config file is today's behaviour" || bad "no cfg: $OUT"
+
+mkcfg "# comment\n$PDIR\tP2\n/elsewhere\tP1\n"
+prun STUB_ROWS="$ROWS_P1"$'202|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- addto 202 $URL;" ] && ok "profiles: a P1 tab showing the page is not reloaded; new tab goes to the P2 window (one list call, no winids)" || bad "P1 tab: $OUT $(osa_calls)"
+prun STUB_ROWS="$ROWS_P2" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 202 1;" ] && ok "profiles: a P2 tab showing the page is reloaded by window id" || bad "P2 tab: $OUT $(osa_calls)"
+prun STUB_ROWS="999|1|$URL"$'\n' bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(open_na)" = "$NA_P2" ] && ok "profiles: a window that maps to nothing is never a match nor a target" || bad "unmapped: $OUT $(osa_calls)"
+prun STUB_ROWS=$'101|1|x\n999|1|x\n404|1|x\n202|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY- addto 404 $URL;" ] && ok "profiles: the front-most mapped window gets the tab" || bad "front: $(osa_calls)"
+
+mkprofiles nop2win
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && ! grep -q addto "$TMP/log/osa.calls" && ! opener_ran && [ "$(open_na)" = "$NA_P2" ] \
+  && ok "profiles: no P2 window: open -na with --profile-directory" || bad "no window: $OUT / $(open_na)"
+prun STUB_NOP=1 STUB_OPEN_NA_FAIL=1 STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: open -na fails: the old fallback runs" || bad "na fail: rc=$RC $OUT"
+
+mkprofiles
+for stub in STUB_RUNNING=0 STUB_OSA_FAIL=1; do
+  prun $stub bash "$SCRIPT" "$PAGE"
+  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(open_na)" = "$NA_P2" ] && ! opener_ran \
+    && ok "profiles: $stub with a mapped page: open -na with the profile, plain opener not run" || bad "$stub: rc=$RC $OUT / $(open_na)"
+  prun $stub STUB_OPEN_NA_FAIL=1 bash "$SCRIPT" "$PAGE"
+  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: $stub and open -na fails: the old fallback runs" || bad "$stub na fail: rc=$RC $OUT"
+done
+
+mkprofiles 14:202 14:101
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL (new window, profile P2)" ] && ok "profiles: a window id claimed by two profiles is unmapped" || bad "ambiguous: $OUT"
+
+# SNSS parser: boundary and command-0 branch
+mkprofiles x 14:202 0:303
+prun STUB_ROWS=$'101|1|x\n303|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY- addto 303 $URL;" ] && ok "profiles: a window known only from the last command (cmd 0) is mapped" || bad "cmd0 last: $(osa_calls)"
+mkprofiles x 14:202 trunc
+prun STUB_ROWS=$'303|1|x\n202|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY- addto 202 $URL;" ] && ok "profiles: a command cut off mid-payload is ignored, earlier ids still map" || bad "truncated: $(osa_calls)"
+mkprofiles x
+: > "$EDGEDATA/P2/Sessions/Session_1"
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL (new window, profile P2)" ] && ok "profiles: empty session file: no windows" || bad "empty file: $OUT"
+printf 'SNSS\003\0\0\0' > "$EDGEDATA/P2/Sessions/Session_1"
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL (new window, profile P2)" ] && ok "profiles: header-only session file: no windows" || bad "header only: $OUT"
+printf 'garbage' > "$EDGEDATA/P2/Sessions/Session_1"
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "opened $REAL (new window, profile P2)" ] && ok "profiles: corrupt session file: no windows" || bad "corrupt: $OUT"
+
+# profile spelling: only an exact directory entry counts (a trailing slash is stripped)
+mkprofiles
+mkcfg "$PDIR\tP2/\n"
+prun STUB_ROWS="$ROWS_P1"$'202|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY- addto 202 $URL;" ] && ok "profiles: 'P2/' is read as P2" || bad "P2/: $(osa_calls)"
+for spelling in p2 ./P2 'P1/../P2' NoSuchProfile; do
+  mkcfg "$PDIR\t$spelling\n"
+  prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+  [ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] && ! [ -s "$TMP/log/open.args" ] \
+    && ok "profiles: invalid profile '$spelling' is ignored: today's behaviour" || bad "spelling $spelling: $OUT $(osa_calls)"
+done
+mkcfg "$PDIR\tP2\n"
+prun AIDEX_EDGE_USER_DATA="$TMP/nowhere" STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] \
+  && ok "profiles: user-data dir missing: today's behaviour" || bad "no user-data: $OUT $(osa_calls)"
+
+mkcfg "$(dirname "$PDIR")\tP1\n$PDIR\tP2\n"
+prun STUB_ROWS="" bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY" ] && [ "$(open_na)" = "$NA_P2" ] && ok "profiles: longest prefix wins" || bad "longest: $(osa_calls) $(open_na)"
+mkcfg "$PDIR\tP2\n$(dirname "$PDIR")\tP1\n"
+prun STUB_ROWS="" bash "$SCRIPT" "$PAGE"
+[ "$(open_na)" = "$NA_P2" ] && ok "profiles: longest prefix wins in either line order" || bad "longest rev: $(open_na)"
+mkcfg "${PDIR%?}\tP2\n"
+prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "reloaded $REAL" ] && ok "profiles: a prefix cuts at path components" || bad "component: $OUT"
+mkcfg "/\tP1\n"
+prun STUB_ROWS="$ROWS_P2"$'101|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$(osa_calls)" = "$LIST_ONLY- addto 101 $URL;" ] && ok "profiles: a '/' catch-all line sends every page to its profile" || bad "catch-all: $(osa_calls)"
+mkcfg "$PDIR\tP2\n"
+run com.google.chrome CLAUDE_CONFIG_DIR="$CFG" AIDEX_EDGE_USER_DATA="$EDGEDATA" STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+[ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] && ! [ -s "$TMP/log/open.args" ] && ok "profiles: Chrome ignores the mapping, silently" || bad "chrome map: $OUT $(osa_calls)"
 
 # Live cell, opt-in: the real `list` against a running Edge. A stub cannot see a name clash
 # with the browser's own dictionary (`mode` once resolved to an Edge property and the list
