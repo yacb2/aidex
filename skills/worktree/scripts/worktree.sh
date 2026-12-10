@@ -38,8 +38,12 @@
 #          reported. There is deliberately no way to kill by name: `pkill vite`
 #          takes the main tree's dev server and every sibling project's with it.
 #          --delete-branch also deletes the worktree's branch in each participant
-#          repo, with `git branch -d` — which refuses an unmerged branch, so it is
-#          its own merged-ness gate and no separate check is invented. Only the
+#          repo, with `git branch -d` — which refuses an unmerged branch. A
+#          refused branch is deleted (-D) only when its tip equals the head of a
+#          MERGED PR for it (`gh pr list`), the squash-merge case; otherwise it is
+#          kept and the warning says why (no merged PR; tip behind, past or
+#          unlike its head; gh missing or failing). A refusal for any other
+#          reason is printed in git's words. Only the
 #          branch `new` created is ever a candidate: it is recorded in .wt-branch
 #          at creation, and a checkout that has since moved on is skipped with a
 #          warning rather than having its current branch deleted. When .wt-branch
@@ -1713,10 +1717,19 @@ if [[ "$cmd" == "down" ]]; then
   # in the suite ever removed it — so every finished worktree left a branch in
   # each participant repo, indistinguishable from live work.
   #
-  # `git branch -d` IS the gate: it refuses a branch not merged into its upstream
-  # or HEAD. So there is no "recorded base" to invent and no state to keep, and a
-  # refusal is reported rather than escalated. There is deliberately no --force
-  # sibling: the whole point of refusing is that the work is not in the trunk yet.
+  # `git branch -d` is the first gate: it refuses a branch not merged into its
+  # upstream or HEAD. A PR merged by SQUASH (or rebase) lands as new commits, so
+  # its branch is never an ancestor and `-d` refuses it forever; a team that
+  # squash-merges every PR kept every branch. So a not-fully-merged refusal (only
+  # that one; any other is printed in git's words) gets one second gate, and only
+  # one: the branch tip must EQUAL the head of a MERGED PR for that branch (gh pr
+  # list --head <br> --state merged). Then the exact commit is what was merged
+  # and `-D` deletes it. Anything else keeps the branch and the warning
+  # names why: no merged PR; a tip behind the merged head (nothing unmerged, but
+  # not the merged commit either, so a human deletes it), past it (unmerged work)
+  # or unlike a head this clone lacks; gh missing or failing; or `-D` itself
+  # failing, in git's words. There is still no
+  # --force sibling: the point of refusing is that the work is not in the trunk.
   # The empty case is an ELSE, not a warning followed by the loop anyway. On
   # bash 3.2 (the macOS system shell) expanding an empty array under `set -u` is
   # fatal, so the loop aborted the script with a raw "unbound variable" and exit
@@ -1730,10 +1743,42 @@ if [[ "$cmd" == "down" ]]; then
     for entry in "${WT_BRANCHES[@]}"; do
       repo="${entry%%|*}"; br="${entry#*|}"
       [[ -d "$ROOT/$repo" ]] || { warn "--delete-branch: $repo is not in $ROOT — skipped"; continue; }
-      if out="$(git -C "$ROOT/$repo" branch -d "$br" 2>&1)"; then
+      # LC_ALL=C: the refusal text is matched below, and a translated git
+      # would otherwise skip the merged-PR gate.
+      if out="$(LC_ALL=C git -C "$ROOT/$repo" branch -d "$br" 2>&1)"; then
         ok "deleted branch $br in $repo"
-      else
+      elif ! grep -qi 'not fully merged' <<<"$out"; then
+        # Refused for another reason (checked out elsewhere, ...): git's own
+        # words, and no PR lookup -- a merged PR would not make -D succeed.
         warn "kept branch $br in $repo — $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
+      elif ! command -v gh >/dev/null 2>&1; then
+        warn "kept branch $br in $repo — not merged into HEAD, and gh is not installed to look for a merged PR"
+      elif ! heads="$(cd "$ROOT/$repo" && gh pr list --head "$br" --state merged --json headRefOid --jq '.[].headRefOid')"; then
+        warn "kept branch $br in $repo — not merged into HEAD, and gh failed looking for a merged PR (its error is above)"
+      elif [[ -z "$heads" ]]; then
+        warn "kept branch $br in $repo — not merged into HEAD, and no merged PR found for it"
+      elif tip="$(git -C "$ROOT/$repo" rev-parse "refs/heads/$br")"; ! grep -qxF "$tip" <<<"$heads"; then
+        # Kept either way; only the reason differs, by precedence. behind: a
+        # tip contained in a merged head (the PR was updated on the forge, then
+        # squashed) holds nothing unmerged. differs: a head this clone lacks may
+        # still contain the tip, so "moved past" would be a guess. moved past:
+        # every head is local and none contains the tip.
+        why=""
+        for h in $heads; do
+          if ! git -C "$ROOT/$repo" cat-file -e "$h^{commit}" 2>/dev/null; then
+            why="its tip differs from the merged PR head, which this clone does not have"
+          elif git -C "$ROOT/$repo" merge-base --is-ancestor "$tip" "$h"; then
+            why="its tip is behind the merged PR head, so nothing here is unmerged; if sure, delete it by hand: git -C $ROOT/$repo branch -D $br"
+            break
+          elif [[ -z "$why" ]]; then
+            why="its tip moved past the merged PR head: it holds commits the PR did not merge"
+          fi
+        done
+        warn "kept branch $br in $repo — $why"
+      elif out="$(git -C "$ROOT/$repo" branch -D "$br" 2>&1)"; then
+        ok "deleted branch $br in $repo — its tip is the head of a merged PR (squash or rebase merge)"
+      else
+        warn "kept branch $br in $repo — git branch -D failed: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
       fi
     done
     fi
