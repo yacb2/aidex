@@ -53,7 +53,7 @@ tags() { grep -o '<title>[^<]*\|<h1>[^<]*\|class="eyebrow"[^>]*>[^<]*' "$1" 2>/d
 has() { grep -qF -- "$2" "$1" 2>/dev/null; }
 # fails FILE -> 0 when check-artifact prints a consult-round-eyebrow FAIL for it
 # fails FILE REASON -> 0 when check-artifact prints a consult-round-eyebrow FAIL naming REASON
-fails() { local o; o="$(bash "$CHECK" "$1" 2>&1)"; grep 'FAIL \[consult-round-eyebrow\]' <<<"$o" | grep -qF -- "$2"; }
+fails() { local o; o="$(bash "$CHECK" "$1" 2>&1)"; grep 'FAIL \[consult-round-eyebrow\]' <<<"$o" | grep -F -- "$2" >/dev/null; }
 # passes FILE -> 0 only on a clean run: rc 0 and the "contract OK" line (a crashed checker prints neither)
 passes() { local o; o="$(bash "$CHECK" "$1" 2>&1)"; local rc=$?; [[ $rc -eq 0 ]] && grep -q 'artifact contract OK' <<<"$o"; }
 
@@ -222,7 +222,7 @@ grep -q '^  BL-960 · Plan de cola' "$TMP/ws.body" || bad "ws.body was not edite
 WS="$R/2026-12-09-bl-960-ws.html"
 bash "$HERE/../scripts/wrap-report.sh" --title 'BL-960 · Plan de cola' --lang es --in "$TMP/ws.body" --out "$WS" >"$TMP/ws.out" 2>&1 || bad "padded-h1 wrap failed: $(tail -2 "$TMP/ws.out")"
 [[ "$(python3 -c 'import re,sys;t=open(sys.argv[1]).read();print(re.sub(r"\s+"," ",re.search(r"<h1>(.*?)</h1>",t,re.S).group(1)).strip())' "$WS")" == "BL-960 · ronda 1 · Plan de cola" ]] \
-  && ok "an h1 with whitespace around the id carries the id once" || bad "$(grep -A2 '<h1>' "$WS" | head -3)"
+  && ok "an h1 with whitespace around the id carries the id once" || bad "$(grep -A2 '<h1>' "$WS" | sed -n 1,3p)"
 python3 - "$HERE/../scripts/dash" <<'PY' && ok "plain rule rows: tokens kept in order, leading whitespace, idempotency" || bad "plain rule rows failed"
 import sys
 sys.path.insert(0, sys.argv[1])

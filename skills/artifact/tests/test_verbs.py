@@ -118,7 +118,7 @@ def diff_shape(before, after):
 # The fixture: every shape the verbs address and `check_artifact.py` has a rule
 # about — a masthead with its visual declaration, a group, a decided item, an
 # open item, and the general-notes item the contract requires.
-PAGE = '''::: masthead {eyebrow="Fixture · spec verbs" byline="Fuente: `tests/test_verbs.py`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
+PAGE = '''::: masthead {byline="Fuente: `tests/test_verbs.py`" visual="none: la decisión es de formato y no tiene forma que dibujar"}
 # La página editada por verbos
 
 Dos preguntas abiertas y una decisión cerrada.
@@ -1494,7 +1494,7 @@ try:
     print()
     print("== new-round --drop on groups and gallery rows; a group title is a note ==")
     R1 = "audit-with-data-light-desktop"
-    ROUND1 = '''::: masthead {eyebrow="Fixture" byline="x" visual="none: formato"}
+    ROUND1 = '''::: masthead {byline="x" visual="none: formato"}
 # Restructura
 
 Una ronda se reestructura.
@@ -2098,7 +2098,7 @@ Contexto dos.
               and "(%s)" % flag not in new_round(flagged), new_round(flagged))
 
     # B-c04: a plain fence line in a CRLF spec keeps its terminator.
-    plain_mast = PAGE.replace('::: masthead {eyebrow="Fixture \u00b7 spec verbs" byline='
+    plain_mast = PAGE.replace('::: masthead {byline='
                               '"Fuente: `tests/test_verbs.py`" visual="none: la decisi\u00f3n es de '
                               'formato y no tiene forma que dibujar"}', "::: masthead", 1)
     crlf_dropped = new_round(plain_mast.replace("\n", "\r\n"), dropped=["Q9"])
