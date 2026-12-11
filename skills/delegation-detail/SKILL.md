@@ -114,7 +114,12 @@ line, it is stale: `TaskStop` and relaunch.
 - **Predicate shape goes to `aidex:review-diff-opus` first:** a diff that adds or moves a
   comparison, a quantifier, a boundary or a null/empty branch inside a predicate. Gate-green
   diffs of exactly this shape hid the defects found in review, whatever model wrote them.
-  Not for read-only delegates, prose, layout, file moves or config edits.
+  Not for read-only delegates, prose, layout, file moves or config edits, unless the next
+  rule applies.
+- **A risk path goes to `aidex:review-diff-opus` whatever its shape:** a diff that touches
+  authentication, credentials, secrets or payments, a config edit included. Such a change
+  often carries no predicate, so the shape rule never sends it, and its failure is the
+  costliest one; review depth follows risk, not only form.
 - **A diff that changes what a screen does goes through the browser before the commit:**
   `aidex:smoke-sonnet` for behaviour (the flow the diff touched), `aidex:verify-browser-sonnet`
   for measurable appearance, `aidex:verify-browser-opus` for judgment-only appearance. The

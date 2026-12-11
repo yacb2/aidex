@@ -29,6 +29,7 @@ done
 # The impl loop is capped: without it a DO NOT SHIP verdict can bounce forever.
 grep -q 'At most 3 review rounds per unit' "$DIR/SKILL.md" || fail "impl-loop review-round cap missing"
 grep -q 'stop and hand the unit to the user' "$DIR/SKILL.md" || fail "impl-loop cap lost its hand-off to the user"
+grep -q 'A risk path goes to `aidex:review-diff-opus` whatever its shape' "$DIR/SKILL.md" || fail "risk-path review trigger missing"
 
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)"; exit 1; fi
 echo "OK — delegation-detail carries no private content and only aidex:-prefixed agent names"
