@@ -382,6 +382,14 @@ def main(argv):
     if not argv:
         usage_exit(SAVE_FORM, "no page given")
     page_path = argv[0]
+    # A page archived with its work (reports/ -> reports/_archive/) is still addressed by
+    # its old path; the .aidex-artifact-prev it writes into is then the archived one.
+    if not os.path.exists(page_path):
+        pdir, base = os.path.split(os.path.abspath(page_path))
+        archived = os.path.join(pdir, "_archive", base)
+        if os.path.basename(pdir) == "reports" and os.path.isfile(archived):
+            print(f"archived page: using {archived}", file=sys.stderr)
+            page_path = archived
     if not os.path.isfile(page_path):
         usage_exit(SAVE_FORM, f"{page_path} is not a file")
     reply_arg = argv[1] if len(argv) > 1 else "-"

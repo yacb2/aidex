@@ -63,6 +63,9 @@ for f in "$BACKLOG_DIR"/*.md; do
     # already did this correctly for the single-item path; the batch path did not,
     # even though its own dry-run branch below prints the close-item.sh command
     # that would have. Same helper, same argument shape.
+    sweep_ids=()
+    while IFS= read -r _rid; do sweep_ids+=("$_rid"); done < <(item_work_ids "$dest")
+    archive_reports_by_work_id "$ROOT/.context" "backlog/$base" ${sweep_ids[@]+"${sweep_ids[@]}"}
     archive_companions "$ROOT/.context" "backlog/$base" "$BACKLOG_DIR/_archive"
   else
     # Surface the item AND a copy-pasteable, status-preserving archive command

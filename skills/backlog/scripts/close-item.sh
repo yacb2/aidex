@@ -397,6 +397,11 @@ mv "$FILE" "$DEST"
 ok "Closed $(basename "$FILE") → $STATUS · archived"
 # A backlog item's companion is always a sibling, never inside it, so `mv` alone
 # leaves every one of them behind.
+# Consultation pages under reports/ move first, to reports/_archive/ (BL-993): by anchor,
+# by the item's id, its ticket key or its review refs, each with its group of files.
+REPORT_IDS=()
+while IFS= read -r _rid; do REPORT_IDS+=("$_rid"); done < <(item_work_ids "$DEST")
+archive_reports_by_work_id "$ROOT/.context" "backlog/$(basename "$FILE")" ${REPORT_IDS[@]+"${REPORT_IDS[@]}"}
 archive_companions "$ROOT/.context" "backlog/$(basename "$FILE")" "$BACKLOG_DIR/_archive"
 [[ -n "$COMMITS_STR" ]] && ok "  commits: $COMMITS_STR"
 

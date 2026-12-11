@@ -30,6 +30,15 @@ list_only=0; [ $# -eq 1 ] && [ "$1" = --list ] && list_only=1   # hidden: the ta
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 fallback() { "${AIDEX_OPEN:-open}" "$path" && echo "opened $path"; }
 
+# A page archived with its work (reports/ -> reports/_archive/) is still opened by its old path.
+if [ "$list_only" = 0 ] && [ ! -e "$1" ]; then
+  pdir="$(cd "$(dirname "$1")" 2>/dev/null && pwd)" || pdir=""
+  if [ "$(basename "$pdir")" = reports ] && [ -f "$pdir/_archive/$(basename "$1")" ]; then
+    echo "archived page: using $pdir/_archive/$(basename "$1")" >&2
+    set -- "$pdir/_archive/$(basename "$1")"
+  fi
+fi
+
 [ "$list_only" = 1 ] || [ -f "$1" ] || { echo "open-page.sh: no such file: $1" >&2; exit 1; }
 path="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1")"
 url="file://$(python3 -c 'import sys,urllib.parse as u; print(u.quote(sys.argv[1]))' "$path")"

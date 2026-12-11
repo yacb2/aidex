@@ -23,7 +23,8 @@
 # Usage: render-probe.sh [--shots <dir>] [--contract <slug>] [--invariants] <page.html>...
 #   --shots <dir>      also write <name>-1280.png and <name>-390.png (full page) and viewport-height
 #                      tiles <name>-<width>-t01.png ... into a run subdirectory
-#                      <dir>/<name>.run-<stamp>/, then <name>-shots.json LAST and atomically
+#                      <dir>/<name>.run-<stamp>/ (when the probe creates <dir>, or <dir> is named *-shots, it also writes <dir>/.gitignore holding `*`, so no
+#                      project versions the tiles), then <name>-shots.json LAST and atomically
 #                      (temp file + rename): tiles in order, the data-id items each holds, ids
 #                      in page order, `run`, `dir`, and files written this run, every path
 #                      relative to <dir>. The previous run's directory is kept, older ones

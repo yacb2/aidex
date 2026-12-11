@@ -72,6 +72,30 @@ has_shot "$TMP/shots" clean \
   && ok "--shots writes clean-1280.png and clean-390.png" || bad "--shots did not write both screenshots"
 [[ "$(grep -c '^{' <<<"$out")" -eq 2 ]] && ok "one JSON line per width" || bad "expected 2 JSON lines: $out"
 
+[[ "$(cat "$TMP/shots/.gitignore" 2>/dev/null)" == "*" ]] \
+  && ok "--shots writes <dir>/.gitignore holding *" || bad "no self-ignoring .gitignore in the shots dir"
+printf 'keep\n' > "$TMP/shots/.gitignore"
+bash "$PROBE" --shots "$TMP/shots" "$TMP/clean.html" >/dev/null 2>&1
+[[ "$(cat "$TMP/shots/.gitignore")" == keep ]] \
+  && ok "an existing shots .gitignore is not rewritten" || bad "shots .gitignore overwritten"
+
+mkdir -p "$TMP/pre/refs" "$TMP/pre/run-shots"
+bash "$PROBE" --shots "$TMP/pre/refs" "$TMP/clean.html" >/dev/null 2>&1
+[[ ! -e "$TMP/pre/refs/.gitignore" ]] \
+  && ok "an existing non-shots directory the probe did not create gets no .gitignore" || bad "existing refs dir got a .gitignore"
+bash "$PROBE" --shots "$TMP/pre/run-shots" "$TMP/clean.html" >/dev/null 2>&1
+[[ "$(cat "$TMP/pre/run-shots/.gitignore" 2>/dev/null)" == "*" ]] \
+  && ok "an existing directory named *-shots gets the .gitignore" || bad "-shots dir got no .gitignore"
+
+echo "== a page archived with its work (reports/ -> reports/_archive/) =="
+mkdir -p "$TMP/ar/reports/_archive" "$TMP/ar/other/_archive"
+cp "$TMP/clean.html" "$TMP/ar/reports/_archive/gone.html"; cp "$TMP/clean.html" "$TMP/ar/other/_archive/gone.html"
+out="$(bash "$PROBE" "$TMP/ar/reports/gone.html" 2>&1)"; rc=$?
+[[ $rc -eq 0 && "$out" == *"archived page: using $TMP/ar/reports/_archive/gone.html"* ]] \
+  && ok "missing reports/ page: the _archive copy is probed and named" || bad "archive fallback: rc=$rc $out"
+out="$(bash "$PROBE" "$TMP/ar/other/gone.html" 2>&1)"; rc=$?
+[[ $rc -eq 2 && "$out" == *"no such file"* ]] && ok "outside reports/ a missing page stays a usage error" || bad "non-reports: rc=$rc $out"
+
 echo "== a gallery consultation, built the normal route =="
 # Rows JSON -> gallery-items.sh -> body -> wrap-report.sh, over real PNGs at the
 # sizes a project captures (1600x900 desktop, 390x844 phone), written here so no

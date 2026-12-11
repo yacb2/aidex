@@ -79,6 +79,14 @@ if (shots) {
     seenBase.set(k, f);
   }
 }
+// A page archived with its work (reports/ -> reports/_archive/) is still probed by its old path.
+for (let i = 0; i < files.length; i++) {
+  const arch = path.join(path.dirname(path.resolve(files[i])), '_archive', path.basename(files[i]));
+  if (!fs.existsSync(files[i]) && path.basename(path.dirname(path.resolve(files[i]))) === 'reports' && fs.existsSync(arch)) {
+    if (!process.env.AIDEX_PROBE_ARGS_ONLY) console.error(`archived page: using ${arch}`);
+    files[i] = arch;
+  }
+}
 for (const f of files) if (!fs.existsSync(f)) usage(`no such file: ${f}`);
 if (process.env.AIDEX_PROBE_ARGS_ONLY) process.exit(0);
 
@@ -596,7 +604,14 @@ setTimeout(() => {
   console.error(`render-probe: CRASH on ${current}: no verdict before the ${deadline} s deadline`);
   process.exit(4);
 }, deadline * 1000).unref();
-if (shots) fs.mkdirSync(shots, { recursive: true });
+if (shots) {
+  const existed = fs.existsSync(shots);
+  fs.mkdirSync(shots, { recursive: true });
+  // Self-ignoring folder (as pytest's cache): tiles are never versioned, whatever the project's .gitignore says.
+  // Only a folder the probe made or one named *-shots: reference-set.sh passes an out-dir holding its page too.
+  const gi = path.join(shots, '.gitignore');
+  if ((!existed || /-shots$/.test(path.resolve(shots))) && !fs.existsSync(gi)) fs.writeFileSync(gi, '*\n');
+}
 const runDirName = base => `${base}.run-${runStamp}`;
 const report = [];
 // --shots bookkeeping: one run stamp for every file written this run, and one manifest

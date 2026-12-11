@@ -290,5 +290,20 @@ else
   echo "  SKIP: live cell (set AIDEX_LIVE_BROWSER=1)"
 fi
 
+# --- a page archived with its work (BL-993): the old reports/ path falls back to reports/_archive/ ---
+mkdir -p "$TMP/p/reports/_archive" "$TMP/p/other/_archive"
+echo '<p>a</p>' > "$TMP/p/reports/_archive/gone.html"; echo '<p>b</p>' > "$TMP/p/other/_archive/gone.html"
+echo '<p>c</p>' > "$TMP/p/reports/here.html"; echo '<p>d</p>' > "$TMP/p/reports/_archive/here.html"
+ARCH="$(cd "$TMP/p/reports/_archive" && pwd -P)"
+run nokey bash "$SCRIPT" "$TMP/p/reports/gone.html"
+[ "$RC" = 0 ] && [ "$OUT" = "archived page: using $TMP/p/reports/_archive/gone.html"$'\n'"opened $ARCH/gone.html" ] \
+  && ok "missing reports/ page: opens the _archive copy and says so" || bad "archive fallback: rc=$RC out=$OUT"
+run nokey bash "$SCRIPT" "$TMP/p/other/gone.html"
+[ "$RC" = 1 ] && ok "a missing page outside reports/ stays an error" || bad "non-reports fallback: rc=$RC out=$OUT"
+run nokey bash "$SCRIPT" "$TMP/p/reports/here.html"
+case "$OUT" in *"archived page"*) bad "existing page was redirected: $OUT";; *) ok "an existing reports/ page is not redirected";; esac
+run nokey bash "$SCRIPT" "$TMP/p/reports/nowhere.html"
+[ "$RC" = 1 ] && ok "missing in both places stays an error" || bad "missing both: rc=$RC out=$OUT"
+
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

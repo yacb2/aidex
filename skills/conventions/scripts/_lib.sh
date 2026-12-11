@@ -409,6 +409,11 @@ archive_companions() {
     [[ -f "$src" ]] || continue
     # Already in the destination: it travelled inside the folder that just moved.
     case "$src" in "$dest"/*) continue ;; esac
+    # A reports/ page archives to reports/_archive/ (BL-993), not beside the artifact.
+    case "$src" in "$ctx"/reports/_archive/*) continue ;; esac
+    # On a backlog close the reports route owns every page under reports/ (its group moves
+    # whole, or stays whole when a name is taken); a backlog ref never moves one here.
+    case "$ref:$src" in backlog/*:"$ctx"/reports/*) continue ;; esac
     base="$(basename "$src")"
     if [[ -e "$dest/$base" ]]; then
       warn "companion left behind (a file named $base is already in the archive): $comp"
@@ -422,6 +427,147 @@ archive_companions() {
     fi
   done < <(companions_of "$anchors" "$ref")
   return 0
+}
+
+# --- reports/ pages follow their work into the archive (BL-993) -----------------
+#
+# A consultation page under `.context/reports/` usually names its work only by id
+# (`YYYY-MM-DD-<slug of the id>[-<topic>].html` plus `<meta name="work-id">`), so
+# archive_companions cannot find it. This moves, into `reports/_archive/`, every
+# top-level page that belongs to the closed work AND its group: every top-level entry
+# (and every `.aidex-artifact-prev` entry) that is a `<stem>.*` / `<stem>-*` sibling of
+# the page, where <stem> is the LONGEST top-level page stem the entry extends. A
+# top-level `.html` is its own group's head, never another page's sibling: `x.html`
+# does not take `x-notes.html`, its spec or its shots. Prev copies go to
+# `_archive/.aidex-artifact-prev/`. A group moves only when its head is selected; when
+# the head's name is taken in the archive the whole group stays and one `warn` names it.
+# A page is selected when its work-id meta equals an id (trimmed), OR its stem (date
+# prefix stripped) holds an id's slug as a whole `-`-delimited run (the predicate of
+# check_title_work_id in artifact/scripts/dash/contract_defects.py), OR its
+# artifact-anchor equals <anchor-ref> (trailing `.md` dropped on both sides, as
+# companions_of does). work_slug below is a COPY of that file's work_slug (the
+# conventions skill must not import from the artifact skill's path): change one, change
+# the other.
+#
+# Usage: archive_reports_by_work_id <context-dir> <anchor-ref|""> <id>...
+# One `ok` line per entry moved. Always returns 0, like archive_companions.
+archive_reports_by_work_id() {
+  local ctx="$1" anchor="$2"; shift 2
+  [[ -d "$ctx/reports" && ( -n "$anchor" || $# -gt 0 ) ]] || return 0
+  local out kind msg
+  out="$(python3 - "$ctx/reports" "$anchor" "$@" <<'PY'
+import os, re, shutil, sys, unicodedata
+
+reports, anchor = sys.argv[1], sys.argv[2]
+ids = [i.strip() for i in sys.argv[3:] if i.strip()]
+SPELLED = str.maketrans({"ß": "ss", "ẞ": "ss", "ł": "l", "Ł": "l", "ø": "o", "Ø": "o",
+                         "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe", "đ": "d", "Đ": "d",
+                         "ð": "d", "Ð": "d", "þ": "th", "Þ": "th", "ı": "i"})
+
+def work_slug(s):  # twin of contract_defects.work_slug
+    s = s.translate(SPELLED)
+    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+def meta(name, text):
+    m = re.search(r"""<meta\s[^>]*\bname\s*=\s*["']%s["'][^>]*>""" % name, text, re.I)
+    c = re.search(r"""\bcontent\s*=\s*["']([^"']*)["']""", m.group(0), re.I) if m else None
+    return c.group(1).strip() if c else ""
+
+def norm(a):
+    return re.sub(r"\.md$", "", a)
+
+slugs = [work_slug(i) for i in ids]
+
+def belongs(name, text):
+    wid = meta("work-id", text)
+    stem = work_slug(re.sub(r"^\d{4}-\d{2}-\d{2}-", "", name[:-5]))
+    if wid and wid in ids:
+        return True
+    if any(sl and re.search(r"(?:^|-)" + re.escape(sl) + r"(?:-|$)", stem) for sl in slugs):
+        return True
+    return bool(anchor) and norm(meta("artifact-anchor", text)) == norm(anchor)
+
+archive = os.path.join(reports, "_archive")
+prev = os.path.join(reports, ".aidex-artifact-prev")
+top = sorted(os.listdir(reports))
+# A top-level <stem>.spec.md also defines a head stem: an html-less head is never selected,
+# so its files stay and never fall to a shorter selected page.
+pages = {n[:-5] for n in top if n.endswith(".html") and os.path.isfile(os.path.join(reports, n))}
+heads = sorted(pages | {n[:-8] for n in top if n.endswith(".spec.md")})
+
+def owner(name, in_prev=False):
+    """Longest head stem `name` extends as <stem>. or <stem>-; None for a top-level head itself."""
+    if not in_prev and name.endswith(".html") and name[:-5] in heads:
+        return None
+    best = None
+    for h in heads:
+        if name.startswith(h) and name[len(h):len(h) + 1] in (".", "-") and (best is None or len(h) > len(best)):
+            best = h
+    return best
+
+members = {h: [] for h in heads}
+for n in top:
+    if n == "_archive":
+        continue
+    h = owner(n)
+    if h is not None:
+        members[h].append((reports, archive, n, n))
+if os.path.isdir(prev):
+    for n in sorted(os.listdir(prev)):
+        h = owner(n, True)
+        if h is not None:
+            members[h].append((prev, os.path.join(archive, ".aidex-artifact-prev"), n, ".aidex-artifact-prev/" + n))
+
+def move(src_dir, dest_dir, name, label):
+    dest = os.path.join(dest_dir, name)
+    if os.path.lexists(dest):
+        print(f"warn\treport left behind (a file named {name} is already in the archive): {label}")
+        return
+    os.makedirs(dest_dir, exist_ok=True)
+    try:
+        shutil.move(os.path.join(src_dir, name), dest)
+        print(f"ok\tarchived report {label}")
+    except OSError:
+        print(f"warn\treport left behind (move failed): {label}")
+
+for h in heads:
+    name = h + ".html"
+    try:
+        text = open(os.path.join(reports, name), encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    if not belongs(name, text):
+        continue
+    if os.path.lexists(os.path.join(archive, name)):
+        print(f"warn\treport and its files left behind (a file named {name} is already in the archive): {name}")
+        continue
+    move(reports, archive, name, name)
+    for src_dir, dest_dir, n, label in members[h]:
+        move(src_dir, dest_dir, n, label)
+PY
+)" || { warn "reports of $* not checked (python3 failed): move any page of that work by hand"; return 0; }
+  while IFS=$'\t' read -r kind msg; do
+    case "$kind" in ok) ok "$msg" ;; warn) warn "$msg" ;; esac
+  done <<<"$out"
+  return 0
+}
+
+# Print the work ids of a backlog item file, one per line: its `id:`, its ticket key
+# (`ticket: "issue/<KEY>"` -> KEY) and each review ref (`review: "pr/<repo>#<n>@state"`,
+# a comma list when several -> `<repo>#<n>`). Empty values print nothing.
+item_work_ids() {
+  awk '/^---[[:space:]]*$/{c++; if(c==2)exit}
+    c==1 && /^(id|ticket|review)[[:space:]]*:/{
+      k=$0; sub(/[[:space:]]*:.*$/,"",k); v=$0; sub(/^[^:]*:[[:space:]]*/,"",v); gsub(/["\047]/,"",v)
+      n=split(v, parts, ",")
+      for (i=1;i<=n;i++) {
+        x=parts[i]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",x)
+        if (k=="ticket") sub(/^issue\//,"",x)
+        if (k=="review") { sub(/^pr\//,"",x); sub(/@.*$/,"",x) }
+        if (x!="") print x
+      }
+    }' "$1"
 }
 
 # resolve_worklist [--with-archive] [--keep-reports] <dir> <slug-or-path> — print the one work-list a slug names.
