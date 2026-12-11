@@ -429,33 +429,10 @@ archive_companions() {
   return 0
 }
 
-# --- reports/ pages follow their work into the archive (BL-993) -----------------
-#
-# A consultation page under `.context/reports/` usually names its work only by id
-# (`YYYY-MM-DD-<slug of the id>[-<topic>].html` plus `<meta name="work-id">`), so
-# archive_companions cannot find it. This moves, into `reports/_archive/`, every
-# top-level page that belongs to the closed work AND its group: every top-level entry
-# (and every `.aidex-artifact-prev` entry) that is a `<stem>.*` / `<stem>-*` sibling of
-# the page, where <stem> is the LONGEST top-level page stem the entry extends. A
-# top-level `.html` is its own group's head, never another page's sibling: `x.html`
-# does not take `x-notes.html`, its spec or its shots. Prev copies go to
-# `_archive/.aidex-artifact-prev/`. A group moves only when its head is selected; when
-# the head's name is taken in the archive the whole group stays and one `warn` names it.
-# A page is selected when its work-id meta equals an id (trimmed), OR its stem (date
-# prefix stripped) holds an id's slug as a whole `-`-delimited run (the predicate of
-# check_title_work_id in artifact/scripts/dash/contract_defects.py), OR its
-# artifact-anchor equals <anchor-ref> (trailing `.md` dropped on both sides, as
-# companions_of does). work_slug below is a COPY of that file's work_slug (the
-# conventions skill must not import from the artifact skill's path): change one, change
-# the other.
-#
-# Usage: archive_reports_by_work_id <context-dir> <anchor-ref|""> <id>...
-# One `ok` line per entry moved. Always returns 0, like archive_companions.
-archive_reports_by_work_id() {
-  local ctx="$1" anchor="$2"; shift 2
-  [[ -d "$ctx/reports" && ( -n "$anchor" || $# -gt 0 ) ]] || return 0
-  local out kind msg
-  out="$(python3 - "$ctx/reports" "$anchor" "$@" <<'PY'
+# The Python half of archive_reports_by_work_id, in its own function: macOS /bin/bash 3.2
+# misparses a quoted heredoc inside $(...) (an apostrophe or `)` in its body ends it).
+_archive_reports_py() {
+  python3 - "$@" <<'PY'
 import os, re, shutil, sys, unicodedata
 
 reports, anchor = sys.argv[1], sys.argv[2]
@@ -546,7 +523,35 @@ for h in heads:
     for src_dir, dest_dir, n, label in members[h]:
         move(src_dir, dest_dir, n, label)
 PY
-)" || { warn "reports of $* not checked (python3 failed): move any page of that work by hand"; return 0; }
+}
+
+# --- reports/ pages follow their work into the archive (BL-993) -----------------
+#
+# A consultation page under `.context/reports/` usually names its work only by id
+# (`YYYY-MM-DD-<slug of the id>[-<topic>].html` plus `<meta name="work-id">`), so
+# archive_companions cannot find it. This moves, into `reports/_archive/`, every
+# top-level page that belongs to the closed work AND its group: every top-level entry
+# (and every `.aidex-artifact-prev` entry) that is a `<stem>.*` / `<stem>-*` sibling of
+# the page, where <stem> is the LONGEST top-level page stem the entry extends. A
+# top-level `.html` is its own group's head, never another page's sibling: `x.html`
+# does not take `x-notes.html`, its spec or its shots. Prev copies go to
+# `_archive/.aidex-artifact-prev/`. A group moves only when its head is selected; when
+# the head's name is taken in the archive the whole group stays and one `warn` names it.
+# A page is selected when its work-id meta equals an id (trimmed), OR its stem (date
+# prefix stripped) holds an id's slug as a whole `-`-delimited run (the predicate of
+# check_title_work_id in artifact/scripts/dash/contract_defects.py), OR its
+# artifact-anchor equals <anchor-ref> (trailing `.md` dropped on both sides, as
+# companions_of does). work_slug below is a COPY of that file's work_slug (the
+# conventions skill must not import from the artifact skill's path): change one, change
+# the other.
+#
+# Usage: archive_reports_by_work_id <context-dir> <anchor-ref|""> <id>...
+# One `ok` line per entry moved. Always returns 0, like archive_companions.
+archive_reports_by_work_id() {
+  local ctx="$1" anchor="$2"; shift 2
+  [[ -d "$ctx/reports" && ( -n "$anchor" || $# -gt 0 ) ]] || return 0
+  local out kind msg
+  out="$(_archive_reports_py "$ctx/reports" "$anchor" "$@")" || { warn "reports of $* not checked (python3 failed): move any page of that work by hand"; return 0; }
   while IFS=$'\t' read -r kind msg; do
     case "$kind" in ok) ok "$msg" ;; warn) warn "$msg" ;; esac
   done <<<"$out"

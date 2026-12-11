@@ -18,6 +18,14 @@ failures=0
 fail() { printf 'FAIL: %s\n' "$*"; failures=$((failures + 1)); }
 pass() { printf '  ok: %s\n' "$*"; }
 
+# macOS runs `#!/usr/bin/env bash` scripts under /bin/bash 3.2 when Homebrew's bash is
+# not first on PATH; 3.2 misparses a heredoc inside $(...) and every script that
+# sources _lib.sh failed (the suite passed under bash 5).
+if [[ -x /bin/bash ]]; then
+  /bin/bash -n "$SKILLS/conventions/scripts/_lib.sh" 2>/dev/null \
+    && pass "_lib.sh parses under /bin/bash" || fail "_lib.sh does not parse under /bin/bash"
+fi
+
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 PROJ="$TMP/proj"; CTX="$PROJ/.context"; R="$CTX/reports"
 mkdir -p "$CTX/backlog" "$R/.aidex-artifact-prev"
@@ -48,8 +56,8 @@ echo r > "$R/.aidex-artifact-prev/2026-02-01-bl-0010-other.reply.md"
 item 2026-01-02-bl-002-b.md BL-002 ""
 page 2026-02-02-weekly-notes.html "  BL-002 "
 # BL-003: matched by ticket key and by review ref; both pages carry no meta
-item 2026-01-03-bl-003-c.md BL-003 $'ticket: "issue/GOD-77"\nreview: "pr/backend#12@requested"'
-page 2026-02-03-god-77-plan.html ""
+item 2026-01-03-bl-003-c.md BL-003 $'ticket: "issue/ACME-77"\nreview: "pr/backend#12@requested"'
+page 2026-02-03-acme-77-plan.html ""
 page 2026-02-03-backend-12.html ""
 # BL-010 vs BL-0100 boundary: the close of BL-010 must not take bl-0100 (name) nor a meta BL-0100
 item 2026-01-04-bl-010-d.md BL-010 ""
@@ -116,7 +124,7 @@ exists "$A/2026-02-02-weekly-notes.html" && ! exists "$R/2026-02-02-weekly-notes
   && pass "matched by meta work-id (trimmed) with an unrelated file name" || fail "meta work-id page not moved"
 
 close BL-003 >/dev/null
-exists "$A/2026-02-03-god-77-plan.html" && pass "matched by ticket key" || fail "ticket key page not moved"
+exists "$A/2026-02-03-acme-77-plan.html" && pass "matched by ticket key" || fail "ticket key page not moved"
 exists "$A/2026-02-03-backend-12.html" && pass "matched by review ref repo#n" || fail "review ref page not moved"
 
 close BL-010 >/dev/null
