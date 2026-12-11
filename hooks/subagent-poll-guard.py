@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """PreToolUse/Bash: refuse sleep-polling and empty wait loops inside subagents.
 
-Claude Code also runs this Bash-matched hook for Monitor, whose payload carries a command
-too; Monitor is notification-based, so any tool_name other than Bash is let through (BL-907).
+Claude Code also runs this Bash-matched hook for Monitor, which is notification-based and so is
+let through. The payload does not say so: it reads `"tool_name": "Bash"` with only `command` and
+`description` in `tool_input` (measured 2026-12-11; BL-907 assumed tool_name "Monitor"). Only the
+subagent's own transcript tells them apart: a command the guard would deny is let through when the
+transcript records its `tool_use_id` as a Monitor call. That line is written 0.3-0.6 s after
+PreToolUse starts (measured 2026-12-11), so on the deny path only the guard waits up to WAIT (3 s)
+for it; a transcript or id that does not show up in time is judged as Bash.
 
 A delegate that runs `until ...; do sleep N; done` (or the `while`/`for` form) sits on the Bash
 timeout and reads as a hung run; most mid-run stalls of delegates come from the delegate
@@ -27,7 +32,10 @@ Known limits: heredoc bodies are read as shell, so prose in a heredoc that names
 too (write such prose with the Write tool); a command with an unbalanced quote or an
 unknown character (such as a non-breaking space outside quotes) is allowed.
 """
-import json, re, sys
+import json, os, re, sys, time
+
+WAIT = 3  # seconds the deny path waits for the Monitor tool_use line to land in the transcript
+PAUSE = 0.05  # seconds between reads of the transcript while waiting
 
 LOOPS = {"for", "while", "until"}
 NOOPS = {":", "true", "wait"}
@@ -56,7 +64,7 @@ UNQUOTE = re.compile(r"""'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)""", re.S)
 REASON = (
     "Sleep loops are refused in subagents, even a short, bounded one, and so is an empty wait loop "
     "(`until ...; do :; done`), which spins a CPU core, and so is `tail -f` without `timeout` in "
-    "front, which never exits, not even after `grep -m1` has matched: a delegate waiting inside "
+    "front (macOS has no `timeout`), which never exits, not even after `grep -m1` has matched: a delegate waiting inside "
     "its own Bash call sits on the timeout and reads as hung. Never poll. Wait on the command that "
     "writes a file, not on the file, or read the file once for its closing line. Run a long command once "
     "in the foreground, with the Bash tool's timeout parameter raised toward its maximum; if the "
@@ -177,10 +185,46 @@ def polls(cmd, in_loop=False):
     return False
 
 
+def monitor_call(data):
+    """True when the subagent's own transcript records this tool_use_id as a Monitor call. The line
+    lands 0.3-0.6 s after PreToolUse starts (measured 2026-12-11), so the file is read line by line
+    and, at its end, re-read for new bytes every PAUSE seconds up to WAIT; a line without its newline
+    is incomplete and kept until the rest arrives. The first tool_use with that id decides. A file or
+    id that does not show up in time, or anything unreadable or malformed, is False: judged as Bash."""
+    try:
+        use = data["tool_use_id"]
+        path = data["transcript_path"].removesuffix(".jsonl") + f"/subagents/agent-{data['agent_id']}.jsonl"
+        end = time.monotonic() + WAIT
+        while not os.path.exists(path):
+            if time.monotonic() >= end:
+                return False
+            time.sleep(PAUSE)
+        with open(path, "rb") as f:
+            line = b""
+            while True:
+                chunk = f.readline()
+                if not chunk:
+                    if time.monotonic() >= end:
+                        return False
+                    time.sleep(PAUSE)
+                    continue
+                line += chunk
+                if not line.endswith(b"\n"):
+                    continue
+                if use.encode() in line:
+                    for block in json.loads(line)["message"]["content"]:
+                        if block.get("id") == use:
+                            return block.get("name") == "Monitor"
+                line = b""
+    except Exception:
+        pass
+    return False
+
+
 def decide(data):
     if not data.get("agent_id") or data.get("tool_name", "Bash") != "Bash":
         return None
-    if polls(data.get("tool_input", {}).get("command", "")):
+    if polls(data.get("tool_input", {}).get("command", "")) and not monitor_call(data):
         return REASON
     return None
 

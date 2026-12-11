@@ -1,18 +1,57 @@
 #!/usr/bin/env python3
 """Tests for subagent-poll-guard.py. Run: python3 hooks/test-subagent-poll-guard.py"""
-import importlib.util, os, subprocess, sys, time
+import importlib.util, json, os, signal, subprocess, sys, tempfile, threading, time
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "subagent-poll-guard.py")
 spec = importlib.util.spec_from_file_location("subagent_poll_guard", HOOK)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 decide = mod.decide
+# A tool_use id that never appears costs the whole wait; rows run on a shorter one, and the rows
+# whose line lands late run on the shipped default.
+DEFAULT_WAIT = getattr(mod, "WAIT", None)
+mod.WAIT = 0.5
+# A wait with no deadline never returns: fail the suite instead of hanging it.
+signal.signal(signal.SIGALRM, lambda *_: (print("FAIL suite: a decide() call did not return in 60 s", flush=True), os._exit(1)))
+signal.alarm(60)
 
 SUB = {"agent_id": "a1", "agent_type": "impl-opus"}
 
 
 def sub(command, **extra):
     return {**SUB, "tool_input": {"command": command, **extra}}
+
+
+# A Monitor call reaches the Bash-matched hook with a Bash-shaped payload (tool_name "Bash",
+# measured 2026-12-11); its tool_use lands in the subagent's own transcript, at
+# <transcript_path minus .jsonl>/subagents/agent-<agent_id>.jsonl, 0.3-0.6 s after the hook starts.
+TMP = tempfile.TemporaryDirectory()
+SESSION = os.path.join(TMP.name, "sess.jsonl")
+os.makedirs(os.path.join(TMP.name, "sess", "subagents"))
+
+
+def use_line(use_id, name):
+    return json.dumps({"isSidechain": True, "agentId": "a1", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": use_id, "name": name, "input": {"command": "x"}}]}})
+
+
+with open(os.path.join(TMP.name, "sess", "subagents", "agent-a1.jsonl"), "w") as f:
+    f.write("\n".join([
+        json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}),
+        use_line("toolu_MON", "Monitor"),
+        use_line("toolu_BASH", "Bash"),
+        use_line("toolu_LOWER", "monitor"),
+        json.dumps({"message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "toolu_M2", "name": "Monitor"},
+            {"type": "tool_use", "id": "toolu_B2", "name": "Bash"}]}}),
+        '{"message": {"content": [{"type": "tool_use", "id": "toolu_BROKEN", "name": "Monitor"',
+    ]) + "\n")
+POLL = "until [ -f /x ] || [ $((n+=1)) -gt 3 ]; do sleep 1; done; echo LOOP-DONE"
+
+
+def shaped(use_id, transcript=SESSION, **over):
+    return {**SUB, "transcript_path": transcript, "tool_name": "Bash", "tool_use_id": use_id,
+            "tool_input": {"command": POLL, "description": "d"}, **over}
 
 
 cases = [
@@ -195,6 +234,20 @@ cases = [
      {**SUB, "tool_name": "Monitor", "tool_input": {"command": "until grep -q done f; do sleep 2; done"}}, False),
     ("Bash poll with tool_name set is denied",
      {**SUB, "tool_name": "Bash", "tool_input": {"command": "until grep -q done f; do sleep 2; done"}}, True),
+    # ...but with a Bash-shaped payload; the subagent's transcript tells the two apart. Anything
+    # missing, unreadable or not found is judged as Bash (fail closed).
+    ("Bash-shaped payload whose tool_use is Monitor is allowed", shaped("toolu_MON"), False),
+    ("Bash-shaped payload whose tool_use is Bash is denied", shaped("toolu_BASH"), True),
+    ("tool_use named monitor (wrong case) is denied", shaped("toolu_LOWER"), True),
+    ("Bash call sharing a message with a Monitor call is denied", shaped("toolu_B2"), True),
+    ("Monitor call sharing a message with a Bash call is allowed", shaped("toolu_M2"), False),
+    ("tool_use id not in the transcript is denied", shaped("toolu_NONE"), True),
+    ("malformed transcript line holding the id is denied", shaped("toolu_BROKEN"), True),
+    ("missing agent transcript is denied", shaped("toolu_MON", os.path.join(TMP.name, "other.jsonl")), True),
+    ("payload without tool_use_id is denied", {k: v for k, v in shaped("toolu_MON").items() if k != "tool_use_id"}, True),
+    ("Monitor id under another agent_id is denied", shaped("toolu_MON", agent_id="a2"), True),
+    ("Bash-shaped Monitor payload in the main session is untouched",
+     {k: v for k, v in shaped("toolu_BASH").items() if k != "agent_id"}, False),
 ]
 
 R = mod.REASON
@@ -209,8 +262,12 @@ if shown.returncode:
 else:
     main_guard = {"__name__": "main_guard"}
     exec(compile(shown.stdout, "main:hooks/subagent-poll-guard.py", "exec"), main_guard)
+    # Parity covers every row main denies except the two whose transcript records a Monitor call:
+    # those are the bypass added on purpose; the transcript rows that must still refuse keep parity.
     rows += [(f"main parity: {n}", lambda d=d: (decide(d) is not None, "main denies, now allowed"))
-             for n, d, _ in cases if d.get("tool_name", "Bash") == "Bash" and main_guard["decide"](d)]
+             for n, d, _ in cases if d.get("tool_name", "Bash") == "Bash"
+             and d.get("tool_use_id") not in {"toolu_MON", "toolu_M2"}
+             and main_guard["decide"](d)]
 rows += [
     ("REASON holds 'Never poll'", lambda: ("Never poll" in R, "missing")),
     ("REASON holds 'running in the background'", lambda: ("running in the background" in R, "missing")),
@@ -225,11 +282,62 @@ rows += [
     ("REASON says a bounded loop is refused too", lambda: ("even a short, bounded one" in R, "missing")),
     ("REASON names tail -f and the closing-line read instead",
      lambda: ("`tail -f`" in R and "closing line" in R, "missing")),
+    ("REASON says macOS has no timeout", lambda: ("macOS has no `timeout`" in R, "missing")),
     # A delegate's own backgrounded command waits for its notification; "check once and
     # report" is only for a condition it did not start, so it must not read as overriding.
     ("REASON scopes 'check once' to what the delegate did not start",
      lambda: ("other than a command you started" in R
               and R.index("running in the background") < R.index("check once"), "unscoped or reordered")),
+]
+
+
+def lands_late(agent, writes, use_id="toolu_LATE"):
+    """decide() on the shipped wait while timers write (delay, bytes) to agent-<agent>.jsonl;
+    the file does not exist until the first write unless the row creates it first."""
+    path = os.path.join(TMP.name, "sess", "subagents", f"agent-{agent}.jsonl")
+
+    def write(b):
+        with open(path, "ab") as f:
+            f.write(b)
+    timers = [threading.Timer(t, write, (b,)) for t, b in writes]
+    wait, mod.WAIT = mod.WAIT, DEFAULT_WAIT
+    try:
+        for t in timers:
+            t.start()
+        return decide(shaped(use_id, agent_id=agent)) is None, "denied"
+    finally:
+        mod.WAIT = wait
+        for t in timers:
+            t.join()
+
+
+def never_lands(**over):
+    """Denied once the wait runs out, and the wait sleeps between reads instead of spinning."""
+    start, cpu = time.perf_counter(), time.process_time()
+    denied = decide(shaped("toolu_NEVER", **over)) is not None
+    took, cpu = time.perf_counter() - start, time.process_time() - cpu
+    return denied and took < mod.WAIT + 0.5 and cpu < 0.1, f"denied={denied} in {took:.3f} s, cpu {cpu:.3f} s"
+
+
+LATE = (use_line("toolu_LATE", "Monitor") + "\n").encode()
+LATE_BASH = (use_line("toolu_LATE", "Bash") + "\n").encode()
+CUT = LATE.index(b"toolu_LATE") + len("toolu_LATE") + 5
+open(os.path.join(TMP.name, "sess", "subagents", "agent-late.jsonl"), "w").write('{"type": "user"}\n')
+open(os.path.join(TMP.name, "sess", "subagents", "agent-split.jsonl"), "w").close()
+rows += [
+    # The tool_use line is written after PreToolUse starts (measured 0.3-0.6 s, 2026-12-11).
+    # 1.0 s is past the measured 0.6 s bound with margin: a shipped wait too short for it fails here.
+    ("Monitor line appended 1.0 s after the hook starts is allowed", lambda: lands_late("late", [(1.0, LATE)])),
+    ("agent transcript created 0.3 s after the hook starts is allowed", lambda: lands_late("new", [(0.3, LATE)])),
+    ("Monitor line written in two parts is allowed",
+     lambda: lands_late("split", [(0.1, LATE[:40]), (0.3, LATE[40:])])),
+    # The first part already holds the id: a partial line is held back, not parsed and refused.
+    ("Monitor line split after its id is allowed",
+     lambda: lands_late("split2", [(0.1, LATE[:CUT]), (0.3, LATE[CUT:])])),
+    ("a Bash line that lands late is still denied",
+     lambda: (lambda r: (not r[0], "allowed"))(lands_late("lateb", [(0.3, LATE_BASH)]))),
+    ("an id that never lands is denied within the wait", never_lands),
+    ("an agent transcript that never appears is denied within the wait", lambda: never_lands(agent_id="none")),
 ]
 
 

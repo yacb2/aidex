@@ -259,7 +259,14 @@ reason says a bounded loop is refused too and never to poll, to run a long comma
 foreground with the Bash timeout parameter raised and, if the result says it is running in the
 background, to follow that result's own instruction; to wait for anything but a command the delegate
 started it names the Monitor tool only "if your tool list has it" (no roster agent lists it), else check once and report
-(BL-908; the guard itself lets Monitor through, BL-907). The main session is never
+(BL-908). The guard itself lets Monitor through, but Claude Code hands this Bash-matched hook a
+Bash-shaped payload for a Monitor call (`tool_name` "Bash", measured 2026-12-11), so a command it
+would deny is let through only when the subagent's own transcript
+(`<transcript_path minus .jsonl>/subagents/agent-<agent_id>.jsonl`, read line by line up to the
+first match) records its `tool_use_id` as a Monitor call. That line is written 0.3-0.6 s after
+PreToolUse starts (measured 2026-12-11), so on the deny path only the guard waits up to `WAIT` (3 s)
+for it, re-reading new bytes every 0.05 s and keeping a line without its newline until it is
+complete; a transcript or id that does not show up in time is judged as Bash (BL-907). The reason also says macOS has no `timeout`. The main session is never
 touched; a loop without `sleep`, `sleep` as an argument, in a quoted string or a comment, `sleep.sh` and a
 `sleep` after `done` are allowed, and so are `tail -n 40`, `grep -f` and `tail -f` as an argument or in a string. Heredoc bodies are read as shell, so prose in a heredoc that quotes
 an empty loop (a backticked `until x; do :; done`) or names `tail -f` is denied too (pinned by test cells;
@@ -267,7 +274,7 @@ such prose goes through the Write tool), and a
 command with an unbalanced quote is allowed. Why: a delegate polling on its own Bash call sits on the timeout
 and reads as a hung run.
 
-**Tests:** `python3 test-subagent-poll-guard.py` — one table: 158 cells on
+**Tests:** `python3 test-subagent-poll-guard.py` — one table: 169 cells on
 `decide()` (deny cells per loop shape, `done` sentinel, wrapper, path, line continuation,
 `bash -c` form with shell options per shell and a backgrounded poll; allow cells for poll shapes inside
 arguments, quotes, comments and commit messages, `bash` with options but no `-c`, and a `done`
@@ -275,8 +282,14 @@ right after `}` or `fi`; empty-loop cells: `:`/`true`/`wait`/`/bin/true` bodies,
 subshell and `if` bodies, nesting, `bash -c`, and allowed assignment bodies, `while read` with a
 no-op body, `for` and the main session; `tail` follow cells per option spelling, wrapper, `bash -c`,
 `timeout` placement and separator, a follow after a heredoc or an arithmetic shift, and allowed `tail -n`, `grep -f` and quoted or argument
-`tail -f`), 9 on the `REASON` text and 3 timing rows (each long input under 1 s).
-A main-parity row per cell that `git show main:hooks/subagent-poll-guard.py` denies fails when
+`tail -f`; Monitor-lookup cells on a temp transcript: Monitor, Bash, wrong-case name, id absent,
+malformed line, missing transcript, no `tool_use_id`, another agent, two calls in one message and the
+main session), 10 on the `REASON` text, 3 timing rows (each long input under 1 s) and 7 wait rows
+(on the shipped 3 s: a Monitor line appended 1.0 s after the hook starts, a transcript created 0.3 s
+after, and a line written in two parts, split before or after its id, are allowed; a Bash line landing
+late is denied; on the suite's lowered 0.5 s: an id and a transcript that never land are denied within
+the wait without spinning a core).
+A main-parity row per cell (except the two whose transcript records a Monitor call) that `git show main:hooks/subagent-poll-guard.py` denies fails when
 this checkout allows it, so a bypass main closed cannot come back with an edited expectation;
 without a readable `main` the parity rows are skipped with a `SKIP main parity` line.
 
