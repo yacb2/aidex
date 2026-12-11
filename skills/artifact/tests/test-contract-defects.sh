@@ -852,17 +852,18 @@ err="$(AIDEX_RENDER_PROBE="$TMP/probe-dirty.sh" AIDEX_DEFECT_REGISTRY= AIDEX_SPE
 grep -q "cproj__nospec.spec.md: no spec" <<<"$err" && grep -q "cproj__clean.spec.md: text-style-drift (finding)" <<<"$err" \
   && ok "--verbose names a missing spec, and the render class a built page failed" || bad "verbose: $(printf '%q' "$err")"
 
-# A rebuilt.html is judged as it sits, check-artifact included (the fast path skips it).
+# A rebuilt.html proves its own class (the green line) and stays out of the corpus:
+# a page rebuilt before a later rule is a record, not a page to keep current (BL-989).
 RB="$TMP/rbreg"; mkdir -p "$RB/ui-string-language"
 cp "$TMP/c5-en-on-es.html" "$RB/ui-string-language/original.html"
 cp "$TMP/c4-ok.html" "$RB/ui-string-language/rebuilt.html"
-corpus
-[[ "$(gate "$RB" | tail -1)" == "corpus: 0/1" && "$(AIDEX_CORPUS_FAST=1 gate "$RB" | tail -1)" == "corpus: 1/1 (source only)" ]] \
-  && ok "a rebuilt page gets check-artifact by default; the fast path skips it" || bad "rebuilt c4-ok default/fast"
+corpus clean
+[[ "$(gate "$RB" | tail -1)" == "corpus: 1/1" && "$(AIDEX_CORPUS_FAST=1 gate "$RB" | tail -1)" == "corpus: 1/1 (source only)" ]] \
+  && ok "a rebuilt page that fails check-artifact does not count in the corpus" || bad "rebuilt c4-ok counted: $(gate "$RB" | tail -1)"
 err="$(AIDEX_RENDER_PROBE="$TMP/probe-ok.sh" AIDEX_DEFECT_REGISTRY="$RB" AIDEX_SPEC_CORPUS="$CORP" \
   bash "$HERE/defect-gate.sh" --verbose 2>&1 >/dev/null)"
-grep -q "rebuilt.html: check-artifact rc=1" <<<"$err" \
-  && ok "--verbose names the gate a rebuilt page failed (check-artifact rc=1)" || bad "verbose rebuilt: $(printf '%q' "$err")"
+! grep -q "rebuilt.html: check-artifact" <<<"$err" \
+  && ok "--verbose names no rebuilt page among the corpus failures" || bad "verbose rebuilt: $(printf '%q' "$err")"
 
 echo "-- the registry"
 REG="$TMP/reg"
@@ -874,7 +875,7 @@ cp "$TMP/c4-ok.html" "$REG/no-such-class/original.html"              # no check
 corpus clean refused
 out="$(gate "$REG")"; rc=$?
 # N = 16 source checks + 3 render classes + 1 folder with no check
-want=$'classes: 2/20\nred: 1/20\ngreen: 1/20\ncorpus: 2/3'
+want=$'classes: 2/20\nred: 1/20\ngreen: 1/20\ncorpus: 1/2'
 [[ "$out" == "$want" ]] && ok "N is the union of the source checks, the render classes and the registry folders" \
   || bad "gate output was: $(printf '%q' "$out")"
 [[ $rc -ne 0 ]] && ok "the gate exits non-zero while a count is short" || bad "gate exited 0 on short counts"
@@ -899,7 +900,7 @@ done
 cp "$TMP/c1-rec.html" "$FULL/decision-item-without-options/original-2.html"
 corpus clean
 out="$(gate "$FULL")"; rc=$?
-[[ "$out" == $'classes: 19/19\nred: 19/19\ngreen: 19/19\ncorpus: 20/20' && $rc -eq 0 ]] \
+[[ "$out" == $'classes: 19/19\nred: 19/19\ngreen: 19/19\ncorpus: 1/1' && $rc -eq 0 ]] \
   && ok "the gate exits 0 when every count is full" || bad "full registry: rc=$rc $(printf '%q' "$out")"
 
 out="$(gate "$FULL" probe-nomarker)"

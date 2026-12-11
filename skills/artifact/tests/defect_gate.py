@@ -10,8 +10,10 @@
     green: G/N     classes whose check PASSES on `rebuilt.html`; absent, empty,
                    or with no <main> (not a page) = not green
     corpus: C/T    T = the goal-gate corpus pages (AIDEX_SPEC_CORPUS's
-                   corpus-sample.json) plus every rebuilt.html that exists;
-                   C = those clean on every gate (below)
+                   corpus-sample.json); C = those clean on every gate (below).
+                   A registry rebuilt.html is not a corpus page: it proves its
+                   own class (green) and is a record of that fix, not a page
+                   kept current with later rules (BL-989, owner 2026-12-11)
 
 A corpus page is judged as its spec BUILDS on the current kit, never as the
 original page sits on disk (old-kit pages stay red by construction; LOOP-006
@@ -23,7 +25,6 @@ judges the original while nothing is written into the project; the landed page
 is judged there and the whole tree removed. A spec the builder refuses — the wrap's contract
 check included — or a sampled page with no spec is a failing page, full and
 fast alike, with the refusal (its first FAIL line) or `no spec` as the reason.
-A registry rebuilt.html is judged as it sits.
 
 A render class is judged by the rendered page, not the source:
 `render-probe.sh --contract SLUG PAGE` (render-probe.mjs behind it). Red needs
@@ -48,7 +49,7 @@ lives outside this repo, wherever AIDEX_DEFECT_REGISTRY points (one folder per
 class: original.html [, original-2.html …], class.md, later rebuilt.html).
 Unset, or not a directory: `classes/red/green: 0/unknown` and exit 1. The
 corpus unset reads `corpus: 0/unknown`, never 0/0. `--verbose` lists every
-failing page on stderr — the spec's file name, or the rebuilt page's path — with
+failing corpus page on stderr — the spec's file name — with
 what it failed, first reason first (`build refused: FAIL [...] …`, `no spec`,
 `<slug>`, `check-artifact rc=N`, `render-probe rc=N`, `<render slug> (finding)`
 or `(no answer)`).
@@ -266,13 +267,12 @@ def is_page(path):
 
 
 def registry_lines(registry, verbose):
-    """(lines, all_full, rebuilt pages)."""
+    """(lines, all_full)."""
     folders = sorted(d for d in os.listdir(registry)
                      if os.path.isdir(os.path.join(registry, d)))
     slugs = sorted(set(folders) | set(contract_defects.CHECKS) | set(RENDER))
     n = len(slugs)
     known = red = green = 0
-    rebuilt = []
     for slug in slugs:
         folder = os.path.join(registry, slug)
         originals = sorted(glob.glob(os.path.join(folder, "original*.html")))
@@ -288,26 +288,25 @@ def registry_lines(registry, verbose):
             print("  not red: %s" % slug, file=sys.stderr)
         again = os.path.join(folder, "rebuilt.html")
         if os.path.isfile(again):
-            rebuilt.append(again)
             if is_page(again) and verdict(slug, again) is False:
                 green += 1
             elif verbose:
                 print("  not green: %s" % slug, file=sys.stderr)
     lines = ["classes: %d/%d" % (known, n), "red: %d/%d" % (red, n),
              "green: %d/%d" % (green, n)]
-    return lines, (known == red == green == n and n >= MIN_CLASSES), rebuilt
+    return lines, (known == red == green == n and n >= MIN_CLASSES)
 
 
 def main(argv):
     verbose = "--verbose" in argv
     registry = os.environ.get("AIDEX_DEFECT_REGISTRY", "")
     if registry and os.path.isdir(registry):
-        lines, reg_ok, rebuilt = registry_lines(registry, verbose)
+        lines, reg_ok = registry_lines(registry, verbose)
     else:
         print("defect-gate: AIDEX_DEFECT_REGISTRY unset or not a directory — "
               "the classes were not measured", file=sys.stderr)
         lines = ["classes: 0/unknown", "red: 0/unknown", "green: 0/unknown"]
-        reg_ok, rebuilt = False, []
+        reg_ok = False
 
     specs = corpus_specs()
     if specs is None:
@@ -318,18 +317,13 @@ def main(argv):
     else:
         fast = os.environ.get("AIDEX_CORPUS_FAST") == "1"
         clean = 0
-        for item in specs + [(p, None) for p in rebuilt]:
-            path, project = item
+        for path, project in specs:
             outdir = None
             try:
-                if project is None:                  # a registry rebuilt.html
-                    page, name = path, path
-                    failed = None if is_page(page) else ["not a page"]
-                else:
-                    name = os.path.basename(path)
-                    outdir, reports = build_dir(project)
-                    page, why = build_spec(path, reports)
-                    failed = [why] if why else None
+                name = os.path.basename(path)
+                outdir, reports = build_dir(project)
+                page, why = build_spec(path, reports)
+                failed = [why] if why else None
                 if failed is None:
                     failed = corpus_failures(page, fast, verbose)
             finally:
@@ -339,7 +333,7 @@ def main(argv):
                 clean += 1
             elif verbose:
                 print("  %s: %s" % (name, ", ".join(failed)), file=sys.stderr)
-        total = len(specs) + len(rebuilt)
+        total = len(specs)
         nmig = sum(1 for sp, _ in specs if is_migrated(sp))
         lines.append("corpus: %d/%d%s%s" % (clean, total,
                                             " (%d migrated)" % nmig if nmig else "",
