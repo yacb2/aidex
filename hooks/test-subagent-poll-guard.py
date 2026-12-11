@@ -274,7 +274,7 @@ rows += [
     ("REASON does not say 'end your turn'", lambda: ("end your turn" not in R, "present: kills a foreground run")),
     ("REASON does not say 'a timeout that covers it'", lambda: ("a timeout that covers it" not in R, "present")),
     # BL-908: the reason names a route that exists in every launch mode. The Bash timeout
-    # parameter does; Monitor is in no roster agent's tool list, so it is named only on a
+    # parameter does; Monitor is in only some roster agents' tool lists, so it is named only on a
     # condition, and a bounded loop is refused too (owner 2026-11-08: no exemption).
     ("REASON names the Bash tool's timeout parameter", lambda: ("timeout parameter" in R, "missing")),
     ("REASON names Monitor only on its tool-list condition",

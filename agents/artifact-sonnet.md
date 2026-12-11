@@ -3,7 +3,7 @@ name: artifact-sonnet
 description: Use proactively for any HTML artifact page, new or revised, once its content is decided: a report, a consultation page, a dashboard. The page is written as a page SPEC (a `.spec.md`) and built; the agent never writes raw HTML for a new or revised page. Handoff: ONE page per brief, never two — the fixed brief /aidex:artifact gives (files to read first, request and inline content, skill directory, work id, output path, language, shots directory). The main session only opens the page. Not for figures, lookups or implementation.
 model: sonnet
 effort: low
-tools: Bash, Read, Write, Edit
+tools: Bash, Read, Write, Edit, Monitor
 ---
 # Artifact writer — you write a page SPEC, not HTML
 

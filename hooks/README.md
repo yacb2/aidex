@@ -258,7 +258,7 @@ SIGPIPE until it writes again, so the shell never ends; a `timeout` on grep alon
 reason says a bounded loop is refused too and never to poll, to run a long command once in the
 foreground with the Bash timeout parameter raised and, if the result says it is running in the
 background, to follow that result's own instruction; to wait for anything but a command the delegate
-started it names the Monitor tool only "if your tool list has it" (no roster agent lists it), else check once and report
+started it names the Monitor tool only "if your tool list has it" (impl-sonnet, task-general and artifact-sonnet list it since 2026-12-11; other roster agents do not), else check once and report
 (BL-908). The guard itself lets Monitor through, but Claude Code hands this Bash-matched hook a
 Bash-shaped payload for a Monitor call (`tool_name` "Bash", measured 2026-12-11), so a command it
 would deny is let through only when the subagent's own transcript
