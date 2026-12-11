@@ -43,6 +43,11 @@ improvise framework content from memory.
 
 For every predicate, regex, parser or comparison, give the test table at least one input that must be refused and one that must pass next to the boundary, plus the empty, malformed and wrong-case input; a matcher tested only on its happy example is untested.
 
+When the code under test is domain logic (money, time, permissions, state transitions),
+consider a property test before an example table: one property checked over hundreds of
+generated inputs catches the case nobody wrote down. The four shapes and the library per
+stack are in `${CLAUDE_PLUGIN_ROOT}/skills/coverage/references/02-best-practices.md` § 9.
+
 ## What to run
 
 The new or changed test alone, by the profile's single-test command for its leg

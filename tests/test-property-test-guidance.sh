@@ -24,4 +24,8 @@ if [[ -f "$BEST" ]]; then
   done
 fi
 
-[[ $fail -eq 0 ]] && echo "PASS: reviewer and best-practices name the four property shapes; best-practices names both libraries" || exit 1
+TESTING="${TESTING:-$ROOT/skills/testing/SKILL.md}"
+grep -q '02-best-practices.md` § 9' "$TESTING" || err "testing/SKILL.md does not point at best-practices § 9 (property tests)"
+grep -qi 'domain logic' "$TESTING" || err "testing/SKILL.md does not say when to reach for a property test (domain logic)"
+
+[[ $fail -eq 0 ]] && echo "PASS: reviewer and best-practices name the four property shapes; best-practices names both libraries; testing points at § 9" || exit 1
