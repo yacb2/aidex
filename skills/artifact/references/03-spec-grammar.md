@@ -402,6 +402,7 @@ independent decisions are several items, never one `select=many` item — see
 Closed vocabularies the builder refuses outside of (M1):
 
 - `free=` and `proposal=` take `yes` or `true`; anything else (`YES`, `1`, `maybe`) is refused.
+- An `item`'s `draft=` takes only `"none: <why>"` (BL-992): it declares that an item naming a message owes no draft text; any other value is refused.
 - `decided=` is `yes`/`true`/`1` (the flag) or the verdict as text. `no`, `false` and `0` are refused as a verdict (they read as "not decided"): leave `decided` off. Exception: the text is, to the letter, one of the item's option labels (`decide --verdict No` on an option `No`), or the item has no options.
 - The flag is read case-insensitively and without markdown marks (`YES`, `**True**`, `1`), by the builder and by `spec_verbs.py`: `new-round` files such an item in the ledger as the bare title, not `Title (YES)`.
 - `spec_verbs.py decide` on a `select=many` item records the labels in the options' own order, whatever order the verdict named them in; the same set in another order is already recorded (byte-identical, no new round stamp).

@@ -1017,6 +1017,58 @@ try:
             '::: group {#G1 title="T"}\n::: item {#Q1 title="t"}\n?\n\n'
             "- A\n  ```\n  code\n  ```\n- B\n:::\n:::\n",
             2, "an option cannot carry a code block")
+    # BL-992: an item asking the reader to send or approve a draft (message,
+    # email, WhatsApp, comment, reply) must carry the draft itself. ns-web-ws
+    # round 2, Q14, verbatim below, said "el texto está en el chat", built, and
+    # the grader's finding on it cost one point: 9/10, handed over.
+    Q14 = ('::: group {#G5 title="Prensa"}\n'
+           '::: item {#Q14 title="Mensaje a Patricio"}\n'
+           "Para avanzar con las empresas (Q4, Q5) y confirmar los destacados "
+           "de prensa, preparé un mensaje para Patricio; el texto está en el "
+           "chat de la sesión. ¿Cómo lo mandamos?\n\n"
+           "- Enviarlo tal cual {recommended}\n"
+           "- Ajustarlo antes de enviarlo\n"
+           "- Hablarlo en persona con él\n:::\n:::\n")
+    rejects("item: a draft that points at the chat for its text is refused (BL-992)",
+            Q14, 2, "copyable block")
+    rejects("item: ...a draft to send with no text at all is refused (BL-992)",
+            Q14.replace("; el texto está en el chat de la sesión", ""),
+            2, "it offers 'Enviarlo tal cual'")
+    rejects("item: ...and pointing at the chat is refused with no send option (BL-992)",
+            Q14.replace("- Enviarlo tal cual {recommended}\n", "")
+               .replace("- Ajustarlo antes de enviarlo\n", "- Ajustarlo\n"),
+            2, "copyable block")
+    rejects("item: ...a proposal about a draft is still owed its text (BL-992)",
+            Q14.replace('title="Mensaje a Patricio"',
+                        'title="Mensaje a Patricio" decided=yes proposal=yes'),
+            2, "copyable block")
+    holds("item: ...the same item with the draft in a fenced block builds (BL-992)",
+          Q14.replace("el texto está en el chat de la sesión. ¿Cómo lo mandamos?",
+                      "este es el texto.\n\n```text\nHola Patricio, ¿nos "
+                      "pasas los logos?\n```\n\n¿Cómo lo mandamos?"),
+          "<pre><code", "Hola Patricio")
+    holds("item: ...and draft=\"none: why\" declares an item that owes no text (BL-992)",
+          '::: group {#G1 title="T"}\n'
+          '::: item {#Q1 title="Correo 5" draft="none: pregunta si ya salió, no lo aprueba"}\n'
+          "¿Enviaste el correo a MAC del 25 de julio?\n\n"
+          "- Enviado\n- No enviado\n:::\n:::\n", 'data-title="Correo 5"')
+    rejects("item: ...a draft= that is not `none: <why>` is refused (BL-992)",
+            '::: group {#G1 title="T"}\n'
+            '::: item {#Q1 title="Correo 5" draft="none"}\n'
+            "¿Enviaste el correo?\n\n- Enviado\n- No enviado\n:::\n:::\n",
+            2, "none: <why>")
+    # A corpus page (dynamic_sites_ws cierre-del-proyecto Q8) asks whether to
+    # WRITE a text; the mail it names sits in the second paragraph, as context.
+    holds("item: ...a message named only after the lead paragraph is not the item's draft (BL-992)",
+          '::: group {#G1 title="T"}\n::: item {#Q8 title="Entrega al cliente"}\n'
+          "¿Preparo una comunicación de entrega para Ramón?\n\n"
+          "Aplazada hasta que el cliente responda al correo de d16.\n\n"
+          "- Sí, un borrador para que lo envíes {recommended}\n- No, lo hablas tú\n"
+          ":::\n:::\n", 'data-title="Entrega al cliente"')
+    holds("item: ...a code comment with no send option is not a draft (BL-992)",
+          '::: group {#G1 title="T"}\n::: item {#Q1 title="Comentarios en el código"}\n'
+          "Hay comentarios viejos en tres archivos. ¿Los borro?\n\n"
+          "- Borrarlos\n- Dejarlos\n:::\n:::\n", 'data-title="Comentarios en el código"')
     # A title that repeats the id built, and only the wrap's check-artifact
     # (item-title-repeats-id) caught it afterwards. Refused at the fence with
     # contract_defects' own predicate: "X10 …" under X1 is another token. A

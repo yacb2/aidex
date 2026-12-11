@@ -61,6 +61,14 @@ header, the cells carry no `%`), so the grader still compares those.
 | 6 | Hierarchy and density | 1 | Walls of prose where a table or list would read faster; more than three facts of one shape in a paragraph; headings that do not say what the section found; decorative elements with no meaning |
 | 7 | Numbers are consistent | 1 | A figure, a table and the prose disagree on a value; a number without its unit or sample size where the request depends on it |
 
+**A question about something the page does not show caps the SCORE at 8 (BL-992).** A
+consultation item that asks the reader to decide on a text (a draft message, email,
+comment, reply) or other content that no tile shows, or that points elsewhere for it ("the
+text is in the chat"), costs its line (1 or 6) like any defect, and the total is then at
+most 8 whatever the other lines hold: the reader cannot answer it, so the page is a `fix`,
+never a `hand over`. Name the item id in the reason and put the fix first in FIXES (paste
+the full text into that item).
+
 Score 10 only when no line loses anything. Half points are not used: a line either holds or
 names its defect.
 

@@ -44,6 +44,9 @@ You grade one HTML page the way its reader will meet it: from screenshots only.
    id is in no tile is `not-met` ("id not on the page"), never guessed onto another item.
    Met only when you can point at what satisfies it. Print the rubric's DUTIES block. Any
    `not-met` duty caps the SCORE at 8.
+8. A consultation item that asks about a text or content no tile shows (a draft message,
+   email, comment, reply), or says it is somewhere else ("in the chat"), caps the SCORE
+   at 8, as the rubric says: the reader cannot answer it, so it is never handed over.
 
 You never see the page's spec, HTML or the builder's notes, and you do not ask for them. If
 the manifest or a tile file is missing, return `INVALID: missing <path>` (reason on line 2).

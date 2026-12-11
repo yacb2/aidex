@@ -229,6 +229,16 @@ messages and the tests; § 8.4 is the block shape.
    count) mean "I cannot start". Rewrite it from the situation (see the
    lead rule above) with a figure; do not answer it marker by marker.
 
+   **An item about a draft carries the draft (BL-992).** When an item asks the reader
+   to send, approve or adjust a text (a message, email, WhatsApp, PR comment, reply),
+   its full text sits in that item, in a fenced ``` block next to the question: the
+   reader cannot approve what the page does not show, and "the text is in the chat"
+   is not on the page. The main session puts the verbatim text in the brief. The spec
+   build refuses an open or proposed item that names such a text (title, heading or
+   lead) and offers to send it, or points at the chat, without a fenced block; an item
+   that names a message but owes no text (it asks whether one went out) declares
+   `draft="none: <why>"`.
+
    **Who writes the situation lines (decided 2026-09-29, BL-503).** The main session,
    which holds the conversation, writes each item's situation lead and option outcomes in
    the brief. `aidex:artifact-sonnet` lays the page out and receives this contract as a

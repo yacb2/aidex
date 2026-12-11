@@ -887,10 +887,78 @@ def _is_figure(node):
     return node.block_type == "figure"
 
 
+# BL-992: an item that asks the reader to send or approve a draft must show the
+# draft. A noun naming a text to send, in the title, heading or lead, plus an
+# option that sends it or a lead that points at the text somewhere else.
+DRAFT_NOUN = re.compile(
+    r"\b(borrador(?:es)?|drafts?|mensajes?|messages?|correos?|e-?mails?|"
+    r"whatsapps?|comentarios?|comments?|repl(?:y|ies)|respuestas?|dm)\b", re.I)
+DRAFT_SEND = re.compile(
+    r"\b(env[ií]\w*|m[aá]nd\w*|publ[ií]c\w*|poste\w*|send\w*|"
+    r"post(?:s|ed|ing)?|publish\w*)\b", re.I)
+DRAFT_ELSEWHERE = re.compile(
+    r"\b(en el chat|en la conversaci[oó]n|en tu ventana|in the chat|"
+    r"in the conversation|in your window)\b", re.I)
+
+
+def _refuse_draft_not_on_page(node, a, head, opts):
+    """Refuse an open (or proposed) item about a draft with no fenced block.
+
+    `draft="none: <why>"` declares an item that names a message but owes no
+    text (it asks whether one was sent, say); silence is what fails, as for the
+    masthead's `visual=`."""
+    if "draft" in a:
+        if not re.match(r"none:\s*\S", a["draft"].strip()):
+            raise SpecBuildError(
+                node.line, "`item` %s: draft=%r is not a value (it takes "
+                "\"none: <why>\": why this item owes no draft text)"
+                % (node.id, a["draft"]))
+        return
+    if "dropped" in a or (_settled(node) and "proposal" not in a):
+        return
+    # The lead is the FIRST paragraph, where an item says what it is about
+    # (consultation.md § 8.4); a message named only in later context ("until the
+    # client answers the mail of d16") is not what the item asks about.
+    lead = []
+    for kind, payload in head:
+        if kind != "prose":
+            break
+        for ln in payload:
+            if ln.strip():
+                lead.append(ln)
+            elif lead:
+                break
+        if lead:
+            break
+    text = " ".join([a.get("title", ""), a.get("heading", "")] + lead)
+    noun = DRAFT_NOUN.search(text)
+    if not noun:
+        return
+    sends = [o for o in opts if DRAFT_SEND.search(_option(o)[0])]
+    elsewhere = DRAFT_ELSEWHERE.search(text)
+    if not sends and not elsewhere:
+        return
+
+    def fenced(n):
+        return any(md_body.FENCE.match(ln) for ln in n.raw_body) \
+            or any(fenced(c) for c in n.children)
+    if fenced(node):
+        return
+    why = ("its text points at %r" % elsewhere.group(0) if elsewhere else
+           "it offers %r" % _option(sends[0])[0])
+    raise SpecBuildError(
+        node.line, "`item` %s asks about a draft (%r) and %s, but the page "
+        "carries no copyable block with its text: paste the draft's full text "
+        "in the item as a fenced ``` block, near the question, so the reader "
+        "decides on what they can read. If the item owes no text to send, "
+        "declare draft=\"none: <why>\"" % (node.id, noun.group(0), why))
+
+
 @emitter("item")
 def emit_item(node, ctx):
     a = _attrs(node, {"title", "heading", "decided", "dropped", "free",
-                     "select", "proposal"}, required=("title",), need_id=True)
+                     "select", "proposal", "draft"}, required=("title",),
+               need_id=True)
     # `select=many` is a question whose answer is a SET (BL-454): checkboxes,
     # the kit's `.opts` without `one`. Anything else but `one` is a typo that
     # would otherwise ship radios silently.
@@ -931,6 +999,7 @@ def emit_item(node, ctx):
         else:
             head.append(("prose", payload))
     _refuse_option_shape(node, opts)
+    _refuse_draft_not_on_page(node, a, head, opts)
     if select == "many" and not opts:
         raise SpecBuildError(
             node.line, "`item` select=many has no options to tick: list them "

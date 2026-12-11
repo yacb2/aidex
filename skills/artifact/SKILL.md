@@ -151,6 +151,10 @@ Refusals a first spec usually meets (`references/02-local-first-artifacts.md`
 - A paragraph dense with code (four or more `code` tokens or `;` clauses, a run of file
   paths in a sentence) is refused as `mixed-content-types`, naming its spec line: write
   it as a list or a table.
+- An open item about a draft (message, email, WhatsApp, comment, reply) that offers to
+  send it, or says its text is in the chat, is refused unless the item carries the full
+  text in a fenced ``` block; put the verbatim draft in the brief (BL-992).
+  `draft="none: <why>"` declares an item that names a message but owes no text.
 - The masthead's `lang=` must match the profile's language.
 - A consultation masthead needs `visual=`: `visual="none: <why>"`, or add a figure block (`figure`, `chart`, `graph`, `diagram`, `video`, `gallery`); the
   build refuses it with the masthead line. The builder itself adds a missing `notes`
