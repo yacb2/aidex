@@ -435,6 +435,63 @@ if [[ -f "$FIRST/.context/reports/first.html" ]]; then
     || fail "the first report into a not-yet-created .context/reports/ shipped without the profile's favicon"
 fi
 
+# ---------- the account profile fills what the project leaves out (BL-1000) --
+# ${CLAUDE_CONFIG_DIR}/aidex/artifact-profile.md is the per-account fallback: one
+# file gives every project of the account its accent and favicon, new projects
+# included. It fills a field only where the project declares none; a project
+# Delta, a project favicon and --favicon still win. A comment-only Delta fence
+# (the template's "No delta yet") declares nothing, so the account one applies.
+ACC="$TMP/account"
+mkdir -p "$ACC/aidex"
+cat > "$ACC/aidex/artifact-profile.md" <<'MD'
+# Artifact profile — account fixture
+
+## Identity
+
+- Favicon: AC
+
+## Delta
+
+```css
+:root { --accent: #0A0B0C; }
+```
+MD
+NOPROF="$TMP/noprof"; mkdir -p "$NOPROF/.context/reports"
+CLAUDE_CONFIG_DIR="$ACC" bash "$WRAP" --title "Account" --in "$TMP/delta-body.html" \
+     --out "$NOPROF/.context/reports/a.html" >/dev/null 2>&1 \
+  || fail "wrapping with an account profile and no project profile failed"
+if [[ -f "$NOPROF/.context/reports/a.html" ]]; then
+  grep -q '#0A0B0C' "$NOPROF/.context/reports/a.html" \
+    || fail "a project with no profile did not inherit the account profile's Delta"
+  grep -q '%3EAC%3C/text%3E' "$NOPROF/.context/reports/a.html" \
+    || fail "a project with no profile did not inherit the account profile's favicon"
+fi
+# A project profile with a comment-only Delta and no favicon: both come from the account.
+TPLP="$TMP/tplacc"; mkdir -p "$TPLP/.context/profiles"
+cp "$SKILL/assets/templates/artifact.md.template" "$TPLP/.context/profiles/artifact.md"
+CLAUDE_CONFIG_DIR="$ACC" bash "$WRAP" --title "Account" --in "$TMP/delta-body.html" \
+     --out "$TPLP/.context/reports/a.html" >/dev/null 2>&1
+grep -q '#0A0B0C' "$TPLP/.context/reports/a.html" 2>/dev/null \
+  || fail "a comment-only project Delta blocked the account profile's Delta"
+grep -q '%3EAC%3C/text%3E' "$TPLP/.context/reports/a.html" 2>/dev/null \
+  || fail "the template's favicon placeholder blocked the account profile's favicon"
+# The project's own Delta and favicon win over the account's.
+CLAUDE_CONFIG_DIR="$ACC" bash "$WRAP" --title "Account" --in "$TMP/delta-body.html" \
+     --out "$PROJ/.context/reports/acc.html" >/dev/null 2>&1
+if [[ -f "$PROJ/.context/reports/acc.html" ]]; then
+  grep -q '#B4005A' "$PROJ/.context/reports/acc.html" \
+    || fail "the project Delta was lost when an account profile exists"
+  grep -q '#0A0B0C' "$PROJ/.context/reports/acc.html" \
+    && fail "the account Delta was injected over a project that declares its own"
+  grep -q "$(enc '🧪')" "$PROJ/.context/reports/acc.html" \
+    || fail "the project favicon lost to the account favicon"
+fi
+# --favicon still wins over the account favicon.
+CLAUDE_CONFIG_DIR="$ACC" bash "$WRAP" --title "Account" --favicon "ZZ" --in "$TMP/delta-body.html" \
+     --out "$NOPROF/.context/reports/f.html" >/dev/null 2>&1
+grep -q '%3EZZ%3C/text%3E' "$NOPROF/.context/reports/f.html" 2>/dev/null \
+  || fail "--favicon did not win over the account profile's favicon"
+
 # ---------- the shipped template documents the delta without BECOMING it ---
 # The delta is the only mechanism a project has to restyle anything, and the two
 # files a new project actually starts from are this template and the reference.

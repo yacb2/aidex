@@ -22,6 +22,9 @@ ITEM="$SKILL/scripts/artifact-item.sh"
 WRAP="$SKILL/scripts/wrap-report.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+# The account profile (BL-1000) fills a page's favicon; the next-step lines below are
+# pinned for a page with none, so this test must not see the real account's file.
+export CLAUDE_CONFIG_DIR="$TMP/no-account"
 failures=0
 fail() { printf 'FAIL: %s\n' "$*"; failures=$((failures + 1)); }
 ok()   { printf 'ok   — %s\n' "$*"; }

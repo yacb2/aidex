@@ -220,8 +220,16 @@ things from it:
 | In the profile | What it does |
 |---|---|
 | the first `css` fence inside a `## Delta` section | injected as a style block after the kit and before the page's own, so it overrides the kit |
-| `- Favicon emoji: X` | the document's icon; `--favicon` wins over it |
+| `- Favicon: X` (1-8 plain characters, e.g. `GD`; `Favicon emoji:` also reads) | the document's icon; `--favicon` wins over it |
 | `- language: es` | the document's `<html lang>`; `--lang` > this field > `en` |
+
+**The account profile fills what the project leaves out (BL-1000).**
+`${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/artifact-profile.md` has the same shape and is read
+field by field: its `## Delta` when the project declares none (no profile, no section, or
+a fence holding only comments, like the template's), its favicon when the project has
+none. One file per Claude account gives every project of that account, new ones
+included, the account's accent and icon with no per-project edit. `language:` is not
+inherited: a project's language stays its own decision.
 
 Everything else in the profile — the palette table, the type roles, the layout and tone
 notes — is **prose for whoever writes the page**. It is worth writing and it changes

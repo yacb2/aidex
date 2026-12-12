@@ -49,7 +49,7 @@ LANG_SECTION = re.compile(r"^##[ \t]+Language[ \t]*$(.*?)(?=^#{1,2}[ \t]|\Z)",
 # chose must announce itself.
 PROSE_LANG = re.compile(r"(?i)\b(espa[nñ]ol|spanish|neutral\s+latam|fran[cç]ais|french|"
                         r"portugu[eê]s|portuguese|deutsch|german|italiano|italian)\b")
-# `- Favicon emoji: `X`` in the style profile, backticks optional. Same shape as
+# `- Favicon: `X`` (or `Favicon emoji:`) in the style profile, backticks optional. Same shape as
 # LANG_FIELD and for the same reason: a value the wrapper can act on, not prose.
 FAVICON_FIELD = re.compile(r"^\s*[-*]?\s*favicon(?:\s+emoji)?\s*:\s*`?([^`\n]{1,8}?)`?\s*$",
                            re.M | re.I)
@@ -474,36 +474,49 @@ def kit_script():
     return "" if composer is None else f"<script>\n{composer}</script>"
 
 
-def profile_delta(ctx):
-    """The project's CSS delta over the kit, as a <style> block, or ""."""
-    text = _profile_text(ctx)
+def _account_profile_path():
+    """The per-account fallback profile (BL-1000): one file per Claude config dir,
+    so the personal and the work account each give every project, new ones
+    included, their own accent and favicon with no per-project edit."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    return os.path.join(base, "aidex", "artifact-profile.md")
+
+
+def _delta_css(text, where):
+    """The first css fence inside text's `## Delta` section; None when it declares
+    nothing (no text, no section, no fence, or only comments, as in the
+    template's "No delta yet"), "" when it is refused."""
     if not text:
-        return ""
+        return None
     section = DELTA_SECTION.search(text)
     if not section:
-        return ""
+        return None
     m = DELTA_CSS.search(section.group(2))
-    if not m:
-        return ""
+    if not m or not re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S).strip():
+        return None
     css = m.group(1)
     if STYLE_BREAKOUT.search(css):
         # Refused WHOLE and out loud. Escaping the sequence would inject
         # something the author did not write, and dropping it quietly would make
         # a refused delta look like a project that simply has none.
-        print("ERROR: the project's CSS delta closes the <style> element, so it is "
+        print("ERROR: the CSS delta closes the <style> element, so it is "
               "markup rather than CSS. It has NOT been injected. Remove the "
-              "</style> from the `## Delta` section of .context/profiles/artifact.md.",
+              f"</style> from the `## Delta` section of {where}.",
               file=sys.stderr)
         return ""
-    return f"<style>\n{css}</style>"
+    return css
 
 
-def profile_favicon(ctx):
-    """The project's favicon emoji, or None.
+def profile_delta(ctx):
+    """The project's CSS delta over the kit, as a <style> block, or "".
+    A project that declares none takes the account profile's (BL-1000)."""
+    css = _delta_css(_profile_text(ctx), ".context/profiles/artifact.md")
+    if css is None:
+        css = _delta_css(_read_profile(_account_profile_path()), _account_profile_path())
+    return f"<style>\n{css}</style>" if css else ""
 
-    Precedence mirrors `language:` — an explicit --favicon wins, this fills in.
-    """
-    text = _profile_text(ctx)
+
+def _favicon_in(text):
     if not text:
         return None
     m = FAVICON_FIELD.search(text)
@@ -515,12 +528,24 @@ def profile_favicon(ctx):
     return None if not value or value.startswith("{{") else value
 
 
+def profile_favicon(ctx):
+    """The project's favicon, else the account profile's (BL-1000), else None.
+
+    Precedence mirrors `language:` — an explicit --favicon wins, this fills in.
+    """
+    return (_favicon_in(_profile_text(ctx))
+            or _favicon_in(_read_profile(_account_profile_path())))
+
+
 def _profile_text(ctx):
     """The artifact profile as text, or None. Shared by every profile reader."""
     if not ctx:
         return None
-    path = profiles.resolve_profile(ctx, "artifact")
-    if not path:
+    return _read_profile(profiles.resolve_profile(ctx, "artifact"))
+
+
+def _read_profile(path):
+    if not path or not os.path.isfile(path):
         return None
     # `isfile` only stats; it does not imply readable, and `errors="replace"`
     # covers decode failures but not OSError. A mode-000 profile used to abort the

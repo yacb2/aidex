@@ -6,7 +6,9 @@ step 3) for every HTML artifact/report generated in this project.
 **This file is a DELTA, not a design system.** The design system is the kit —
 `${CLAUDE_PLUGIN_ROOT}/skills/artifact/assets/artifact-kit/` — which `wrap-report.sh`
 injects into every artifact. Of everything below, the wrapper reads exactly
-three things: the `css` fence in `## Delta`, `Favicon emoji:`, and `language:`.
+three things: the `css` fence in `## Delta`, `Favicon:`, and `language:`.
+A Delta or favicon left out here comes from the account profile,
+`${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/artifact-profile.md`, when there is one.
 The rest is prose for whoever writes the page; filling in the palette table
 below changes nothing on its own. Delete any section you don't want to
 constrain.
@@ -40,7 +42,7 @@ under `## Delta`. That is the whole reason the rule is scoped to a section.
 
 ## Identity
 
-- Favicon emoji: {{one emoji, stable across the project's artifacts}}
+- Favicon: {{1-8 plain characters, stable across the project's artifacts; leave the placeholder to use the account's}}
 - Footer / attribution line: {{optional}}
 
 ## Layout & tone
