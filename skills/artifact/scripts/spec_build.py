@@ -52,6 +52,7 @@ import base64
 import contextlib
 import html as htmllib
 import io
+import json
 import os
 import re
 import shlex
@@ -2507,6 +2508,10 @@ def build(spec_text, lang=None, base_dir=".", page=None, warnings=None):
                 if reply_url:
                     head.append('<meta name="reply-url" content="%s">'
                                 % esc(reply_url))
+                    session = building_session_name()
+                    if session:
+                        head.append('<meta name="reply-session" content="%s">'
+                                    % esc(session))
             visual = node.attrs.get("visual", "").strip()
             if visual:
                 head.append('<meta name="consult-visual" content="%s">'
@@ -2632,6 +2637,27 @@ def configured_reply_url():
               "[A-Za-z0-9._~/-] after it" % url, file=sys.stderr)
         return ""
     return url
+
+
+def building_session_name():
+    """The name of the Claude Code session running this build, or "".
+
+    BL-996: the reply handler finds a page's session by its work id, but a
+    personal session is named "<project>: <topic>" while its page's work id is
+    a BL id or another topic. The session's own record,
+    `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/<CLAUDE_PID>.json`, names it."""
+    pid = os.environ.get("CLAUDE_PID", "")
+    if not pid.isdigit():
+        return ""
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
+        os.path.expanduser("~"), ".claude")
+    try:
+        with open(os.path.join(base, "sessions", pid + ".json"),
+                  encoding="utf-8") as fh:
+            name = json.load(fh).get("name")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name.strip() if isinstance(name, str) else ""
 
 
 def with_work_id(wid, title):

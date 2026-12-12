@@ -27,6 +27,15 @@ clipboard holds exactly `bytes` bytes before it pastes, and may use `files` to m
 screenshots the reply references. If the clipboard write fails nothing is opened and the
 usual copy-failure fallback shows.
 
+**The building session (BL-996).** Beside the `reply-url` meta the builder also writes
+`<meta name="reply-session" content="<name>">`, the name of the Claude Code session that ran
+the build, read from `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/<CLAUDE_PID>.json` (no meta when
+`CLAUDE_PID` is unset or not digits, or that file has no `name`). The work id stays what it is
+(a BL id, a ticket, a topic); a handler sends to the work id's session and, only when the work
+id reaches no session at all, to this one, its handoff `(n)` suffix stripped. Personal sessions
+are named `<project>: <topic>`, so a page whose work id is `BL-153` reaches its session only
+this way.
+
 **The reply key (BL-986).** Beside every `reply-url` meta the wrap writes
 `<meta name="reply-key" content="K">`, K 32 lowercase hex chars, and the composer then makes
 `<!-- reply-key: K -->` the second line of every copied reply (after `# <title>`, before the
