@@ -105,7 +105,10 @@ against (`testing-playwright-app/tests/test-gen-test-e2e.sh` asserts each line):
   the run dies, so it never goes stale) and writes `lock.holder` beside it (project, pid,
   start, cwd, config dir), which coordinators read to see who holds the turn. A second
   run prints the holder once, waits up to `E2E_LOCK_WAIT` (default one hour) and then
-  exits 75 naming it; a nested call (`E2E_LOCK_HELD=1`) does not wait on itself. Hand-written
+  exits 75 naming it; a nested call (`E2E_LOCK_HELD=1`) does not wait on itself. A run
+  kills only the stack it started: its cleanup kills by port only once its own stack boots,
+  never after a lock-wait or busy-port exit, and `--stop` refuses (75) while a run holds the
+  lock (BL-999: a waiting runner killed the holder's CMS mid-run). Hand-written
   runners copy the template's `e2e lock` block verbatim (`testing-playwright-web`'s setup
   says how). Proven by `tests/test-e2e-lock.sh`. Background: aidex BL-997, 2026-12-12, two
   website suites (32 Chromium processes) at once beside other heavy work drove load to ~750 on 10
