@@ -206,13 +206,22 @@ prun STUB_NOP=1 STUB_OPEN_NA_FAIL=1 STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
 [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: open -na fails: the old fallback runs" || bad "na fail: rc=$RC $OUT"
 
 mkprofiles
-for stub in STUB_RUNNING=0 STUB_OSA_FAIL=1; do
-  prun $stub bash "$SCRIPT" "$PAGE"
-  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(open_na)" = "$NA_P2" ] && ! opener_ran \
-    && ok "profiles: $stub with a mapped page: open -na with the profile, plain opener not run" || bad "$stub: rc=$RC $OUT / $(open_na)"
-  prun $stub STUB_OPEN_NA_FAIL=1 bash "$SCRIPT" "$PAGE"
-  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: $stub and open -na fails: the old fallback runs" || bad "$stub na fail: rc=$RC $OUT"
-done
+prun STUB_RUNNING=0 bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(open_na)" = "$NA_P2" ] && ! opener_ran \
+  && ok "profiles: Edge not running with a mapped page: open -na with the profile, plain opener not run" || bad "not running: rc=$RC $OUT / $(open_na)"
+prun STUB_RUNNING=0 STUB_OPEN_NA_FAIL=1 bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: Edge not running and open -na fails: the old fallback runs" || bad "not running na fail: rc=$RC $OUT"
+
+# BL-998: Edge running but not answering AppleScript (busy). A second instance started with
+# `open -n` on the same user-data dir got the running Edge SIGKILLed (2026-12-12, twice).
+# Any osascript failure while Edge runs goes to the plain opener, never to `open -n`.
+no_second_edge() {
+  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ! [ -s "$TMP/log/open.args" ] \
+    && ok "profiles: Edge running, $1: plain opener, no second Edge instance" || bad "BL-998 $1: rc=$RC out=$OUT open: $(open_na)"
+}
+prun STUB_OSA_FAIL=1 bash "$SCRIPT" "$PAGE";                                      no_second_edge "list fails"
+prun STUB_ROWS="$ROWS_P2" STUB_ACT_OUT=" " bash "$SCRIPT" "$PAGE";                no_second_edge "reload returns nothing"
+prun STUB_ROWS=$'101|1|x\n202|1|x\n' STUB_ACT_OUT=garbage bash "$SCRIPT" "$PAGE"; no_second_edge "addto returns garbage"
 
 mkprofiles 14:202 14:101
 prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"

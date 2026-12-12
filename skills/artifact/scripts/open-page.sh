@@ -15,9 +15,10 @@
 # tab then use only windows of that profile (read from Edge's session files, open_page_profiles.py);
 # none open: `open -na "Microsoft Edge" --args --profile-directory=<dir>` and
 # `opened <path> (new window, profile <dir>)`. No file, no matching line, another browser or any
-# read failure: the behaviour above, unchanged. A chosen profile with Edge not running (or its
-# window list unavailable) also goes to `open -na` with that profile, so it never lands in the
-# last-active one. A profile name must be an exact directory of the user-data dir, else it is ignored.
+# read failure: the behaviour above, unchanged. A chosen profile with Edge not running also goes
+# to `open -na` with that profile, so it never lands in the last-active one. Edge running but not
+# answering AppleScript (busy) gets the plain opener, never `open -n`: a second instance on the
+# same user-data dir got the running Edge SIGKILLed (BL-998). A profile name must be an exact directory of the user-data dir, else it is ignored.
 # A line `/<TAB>Default` is a catch-all: every page no longer prefix matches goes to Default. Test override: AIDEX_EDGE_USER_DATA.
 #
 # Prints `reloaded <path>` or `opened <path>`. Exit 0 ok, 2 usage, 1 the fallback failed.
@@ -114,7 +115,8 @@ new_window() {
   open -na "$app" --args "--profile-directory=$profile" "$url" && echo "opened $path (new window, profile $profile)"
 }
 
-if pgrep -x "$app" >/dev/null 2>&1 && rows="$(osa list)"; then
+running=0; pgrep -x "$app" >/dev/null 2>&1 && running=1
+if [ "$running" = 1 ] && rows="$(osa list)"; then
   mapped="" restricted=0
   if [ -n "$profile" ] \
      && mapped="$(printf '%s\n' "$rows" | python3 "$HERE/open_page_profiles.py" windows "$profile" 2>/dev/null)"; then
@@ -138,5 +140,6 @@ if pgrep -x "$app" >/dev/null 2>&1 && rows="$(osa list)"; then
     reloaded|opened) echo "$result $path"; exit 0 ;;
   esac
 fi
-[ -n "$profile" ] && new_window && exit 0
+# Never `open -n` beside a running Edge that did not answer: it kills the busy one (BL-998).
+[ "$running" = 0 ] && [ -n "$profile" ] && new_window && exit 0
 fallback || exit 1
