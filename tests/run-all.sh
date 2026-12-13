@@ -130,8 +130,10 @@ trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME"' EXIT
 
 # PARALLEL, REPORTED IN ORDER. Run serially the suite cost 30-45 min under load
 # (2026-12-07, LOOP-017), almost all of it single-core CPU per test, so the tests run in a
-# bounded pool of AIDEX_TEST_JOBS workers (default: the core count; 1 is the old serial
-# run). The report below still walks $TESTS in discovery order and waits for each one, so
+# bounded pool of AIDEX_TEST_JOBS workers (default: half the cores; 1 is the old serial
+# run). Half, and under nice, because each test fans out further (python, chrome-headless,
+# dot): at the full core count the pool reached load1 321 on 10 cores and starved a live
+# dev-server preview in another project (BL-1003, 2026-12-13). The report below still walks $TESTS in discovery order and waits for each one, so
 # the output is the same lines in the same order as a serial run, only sooner.
 #
 # Tests that collide with each other run one at a time, in a single pool slot, before the
@@ -145,7 +147,8 @@ SERIAL_LANE=(
   skills/worktree/tests/test-host-holders.sh         # http.server on a random 20000-39999 port
   tests/test-worktree-suite-parity.sh                # git worktree add/prune on this repo
 )
-JOBS="${AIDEX_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)}"
+NCPU="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
+JOBS="${AIDEX_TEST_JOBS:-$(( NCPU > 1 ? NCPU / 2 : 1 ))}"
 POOLS="$(mktemp -d)"
 trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME" "$POOLS"' EXIT
 
@@ -184,7 +187,7 @@ start_pool() {
     [[ ${#serial_idx[@]} -gt 0 ]] && echo "${serial_idx[*]}"
     [[ ${#pool_idx[@]} -gt 0 ]] && printf '%s\n' "${pool_idx[@]}"
   } | RUN_ROOT="$root" RESULTS="$RESULTS" TESTS_LIST="$(printf '%s\n' "${list[@]}")" \
-        xargs -P "$JOBS" -L 1 bash -c 'run_one "$@"' _ &
+        nice -n 10 xargs -P "$JOBS" -L 1 bash -c 'run_one "$@"' _ &
   POOL_PID=$!
 }
 
