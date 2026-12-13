@@ -84,6 +84,7 @@ cases = [
     ("done as an argument before a redirect is denied", sub("until [ -s f ]; do echo done > log; sleep 5; done"), True),
     # Wrappers and paths keep sleep in command position.
     ("sleep behind timeout is denied", sub("until [ -s f ]; do timeout 5 sleep 1; done"), True),
+    ("sleep behind sudo is denied", sub("until [ -s f ]; do sudo sleep 1; done"), True),
     ("sleep by absolute path is denied", sub("until [ -s f ]; do /bin/sleep 1; done"), True),
     ("arithmetic for loop is denied", sub("for ((i=0; i<30; i++)); do curl -sf localhost:8000 && break; sleep 2; done"), True),
     ("sleep as the while condition is denied", sub("while sleep 5; do pgrep -f run-all.sh || break; done"), True),
@@ -201,6 +202,34 @@ cases = [
     ("timeout on grep does not bound tail -f", sub("tail -f out | timeout 30 grep -m1 ready"), True),
     ("timeout does not carry past a separator", sub("timeout 30 grep -q x f; tail -f out | grep -m1 ready"), True),
     ("timeout does not carry past a separator inside bash -c", sub("timeout 60 bash -c 'echo hi; tail -f out | grep -m1 ready'"), True),
+    # BL-966: stdbuf, sudo and xargs run their command like nohup does; tail behind them still follows.
+    ("stdbuf -oL tail -f | grep -m1 is denied", sub("stdbuf -oL tail -f x.log | grep -m1 ok"), True),
+    ("sudo tail -f is denied", sub("sudo tail -f f"), True),
+    ("xargs tail -f is denied", sub("xargs tail -f < files.txt"), True),
+    # Each wrapper has its own value options: a flag that takes no value there leaves tail the command.
+    ("sudo -n tail -f is denied", sub("sudo -n tail -f x"), True),
+    ("sudo -k tail -f is denied", sub("sudo -k tail -f x"), True),
+    ("sudo -s tail -f is denied", sub("sudo -s tail -f x"), True),
+    ("xargs -o tail -f is denied", sub("xargs -o tail -f x"), True),
+    ("time -o FILE tail -f is denied", sub("time -o t.txt tail -f x"), True),
+    ("stdbuf -oL python | tee is allowed", sub("stdbuf -oL python run.py | tee out.log"), False),
+    ("stdbuf -oL tail -n 50 is allowed", sub("stdbuf -oL tail -n 50 x.log"), False),
+    ("xargs grep -l is allowed", sub("find . | xargs grep -l foo"), False),
+    ("xargs -I {} wc -l is allowed", sub("git ls-files | xargs -I {} wc -l {}"), False),
+    ("sudo -u postgres psql is allowed", sub("sudo -u postgres psql -c 'select 1'"), False),
+    # A timeout in front of `bash -c` does not carry into the script (declared over-deny): the script
+    # can background tail past the timeout, and --foreground spares the command's children.
+    ("timeout over bash -c tail -f | grep -m1 is denied (declared over-deny)", sub('timeout 60 bash -c "tail -f x.log | grep -m1 done"'), True),
+    ("timeout over bash -c nohup tail -f & is denied", sub("timeout 60 bash -c 'nohup tail -f server.log > copy.log &'"), True),
+    ("timeout over bash -c tail -f > file & is denied", sub("timeout 60 bash -c 'tail -f x > copy.log &'"), True),
+    ("timeout over bash -c tail -f | grep & is denied", sub("timeout 60 bash -c 'tail -f x | grep -m1 y &'"), True),
+    ("timeout over bash -c tail -f & wait is denied", sub("timeout 60 bash -c 'tail -f x & wait'"), True),
+    ("timeout --foreground over bash -c is denied", sub("timeout --foreground 60 bash -c 'tail -f x | grep -m1 y'"), True),
+    ("timeout --foreground tail -f is allowed", sub("timeout --foreground 60 tail -f x"), False),
+    # --pid does not bound tail: it waits on a process the delegate did not start, for as long as it runs.
+    ("tail --pid -f is denied", sub("tail --pid=1234 -f x.log"), True),
+    ("tail -f --pid with a separate value is denied", sub("tail -f --pid 1234 x.log"), True),
+    ("timeout tail --pid -f is allowed", sub("timeout 60 tail --pid=1234 -f x.log"), False),
     ("tail -f in the main session is allowed", {"tool_input": {"command": "tail -f out | grep -m1 ready"}}, False),
     ("tail -f under Monitor is allowed", {**SUB, "tool_name": "Monitor", "tool_input": {"command": "tail -f out | grep --line-buffered ERROR"}}, False),
     ("timeout tail -f | grep -m1 is allowed", sub("timeout 30 tail -f out | grep -m1 ready"), False),
@@ -249,6 +278,10 @@ cases = [
     ("Bash-shaped Monitor payload in the main session is untouched",
      {k: v for k, v in shaped("toolu_BASH").items() if k != "agent_id"}, False),
 ]
+# Every value option of the BL-966 wrappers takes the next word, so tail after it is still the command.
+cases += [(f"{w} {o} V tail -f is denied", sub(f"{w} {o} V tail -f x.log"), True) for w, opts in {
+    "stdbuf": "-i -o -e", "sudo": "-u -g -h -p -C -D -r -t -U", "xargs": "-d -a -E -I -J -L -n -P -R -s -S"}.items()
+    for o in opts.split()]
 
 R = mod.REASON
 rows = [(n, lambda d=d, w=w: ((decide(d) is not None) == w, f"want deny={w}")) for n, d, w in cases]

@@ -20,8 +20,10 @@ one stayed alive for about 20 h (BL-942). `for` loops, a `while` whose condition
 command, an assignment included, stay allowed.
 
 It also denies `tail` in command position with a follow option (`-f`, `-F`, `--follow`, a short
-cluster such as `-fn5`), unless a `timeout` wrapper runs it: in `tail -f X | grep -m1 P` grep exits
-on its match, but tail gets no SIGPIPE until it writes again, so the pipeline never ends (BL-942).
+cluster such as `-fn5`), unless a `timeout` wrapper runs it; `--pid` does not count. `stdbuf`, `sudo`
+and `xargs` run it as `nohup` does.
+In `tail -f X | grep -m1 P` grep exits on its match, but tail gets no SIGPIPE until it writes again,
+so the pipeline never ends (BL-942).
 
 The command is split into words and separators by one linear regex and walked token by
 token: `sleep` counts only in command position inside a loop condition or body, and `tail` only in
@@ -29,7 +31,10 @@ command position, so `sleep`, `tail -f` or a
 loop keyword inside an argument, a quoted string or a comment does not. The script of
 `bash -c '...'` is walked too, past shell options and their values (`-o pipefail`, `+e`).
 Known limits: heredoc bodies are read as shell, so prose in a heredoc that names `tail -f` is denied
-too (write such prose with the Write tool); a command with an unbalanced quote or an
+too (write such prose with the Write tool); a `timeout` in front of `bash -c` does not carry into
+the script, so `timeout 60 bash -c 'tail -f x | grep -m1 y'` is denied though bounded (0 of 20765
+subagent commands in the BL-966 corpus; the script can background tail past the timeout, and
+`--foreground` spares its children); a command with an unbalanced quote or an
 unknown character (such as a non-breaking space outside quotes) is allowed.
 """
 import json, os, re, sys, time
@@ -40,7 +45,6 @@ PAUSE = 0.05  # seconds between reads of the transcript while waiting
 LOOPS = {"for", "while", "until"}
 NOOPS = {":", "true", "wait"}
 KEYWORDS = {"do", "then", "else", "elif", "if", "fi", "{", "}", "!", "while", "until"}
-WRAPPERS = {"timeout", "nice", "env", "command", "exec", "nohup", "time"}
 SHELLS = {"bash", "sh", "zsh"}
 SHELL_VALUE_OPTS = {"--rcfile", "--init-file", "--emulate"}
 # Short options that take a value, per shell: (letters, value attaches to the word; then one letter).
@@ -50,7 +54,16 @@ SHELL_VALUE_OPTS = {"--rcfile", "--init-file", "--emulate"}
 SHORT_VALUE_OPTS = {"bash": ("oO", False), "sh": ("oO", False), "zsh": ("o", True)}
 ASSIGN = re.compile(r"[A-Za-z_]\w*=")
 WRAP_ARG = re.compile(r"-.*|\d+(\.\d+)?[smhd]?")
-WRAP_VALUE_OPTS = {"-s", "-k", "-n", "-u", "-C", "--signal", "--kill-after"}
+# Commands that run the next word as a command, each with the options that take the next word as a
+# value (`timeout -s KILL`, `sudo -u postgres`, `xargs -I {}`); any other option is skipped alone.
+_OLD_VALUE_OPTS = {"-s", "-k", "-n", "-u", "-C", "--signal", "--kill-after"}
+WRAP_VALUE_OPTS = {
+    **dict.fromkeys(("timeout", "nice", "env", "command", "exec", "nohup"), _OLD_VALUE_OPTS),
+    "time": _OLD_VALUE_OPTS | {"-o"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"},
+    "xargs": {"-d", "-a", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s", "-S"},
+}
 # Separator runs, blanks (a backslash-newline is one), a comment (a `#` that starts a word),
 # a word made of quoted runs, escapes and plain characters, or a stray quote. Each alternative starts on its own
 # characters, so the scan never backtracks across tokens: linear.
@@ -100,7 +113,8 @@ def unquote(word):
 
 def follows(args):
     """True when the words up to the next separator hold a tail follow option: `--follow`,
-    `--follow=...` or a short cluster with f or F (`-f`, `-F`, `-fn5`, `-qf`, the obsolete `-5f`)."""
+    `--follow=...` or a short cluster with f or F (`-f`, `-F`, `-fn5`, `-qf`, the obsolete `-5f`).
+    `--pid` does not bound it: tail then waits on a process the delegate did not start (BL-966)."""
     for sep, t in args:
         if sep:
             return False
@@ -117,7 +131,7 @@ def polls(cmd, in_loop=False):
     toks = tokens(cmd)
     if toks is None:
         return False
-    loops, header, cmd_pos, wrapped, skip_word = [], False, True, False, False  # loops: [word, in body, ran a command, condition starts with read]
+    loops, header, cmd_pos, wrapped, skip_word = [], False, True, "", False  # loops: [word, in body, ran a command, condition starts with read]
     timed = False  # a `timeout` wrapper runs the current simple command
     cond_first = False  # the next command word is the first of a new while condition
     for i, (sep, t) in enumerate(toks):
@@ -128,10 +142,10 @@ def polls(cmd, in_loop=False):
         elif sep:
             skip_word = "<" in t or ">" in t  # a redirect takes the next word as a filename
             if not skip_word:
-                cmd_pos, wrapped, timed = True, False, False
+                cmd_pos, wrapped, timed = True, "", False
         elif skip_word:
             skip_word = False
-        elif wrapped and t in WRAP_VALUE_OPTS:  # `timeout -s KILL`: the value is not the command
+        elif wrapped and t in WRAP_VALUE_OPTS[wrapped]:  # `timeout -s KILL`: the value is not the command
             skip_word = True
         elif cmd_pos and ASSIGN.match(t):  # an assignment is a real statement of the body
             for lp in loops:
@@ -180,7 +194,8 @@ def polls(cmd, in_loop=False):
                     j += 1 + (values if short else opt in SHELL_VALUE_OPTS)
                 if has_c and j < len(toks) and polls(unquote(toks[j][1]), in_loop or bool(loops)):
                     return True
-            wrapped = cmd_pos = base in WRAPPERS
+            wrapped = base if base in WRAP_VALUE_OPTS else ""
+            cmd_pos = bool(wrapped)
             timed |= base == "timeout"
     return False
 
