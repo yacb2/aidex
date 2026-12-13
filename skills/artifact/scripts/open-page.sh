@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# open-page.sh <page.html | http(s)://url> — open a page or a web link once, then reload that
-# same tab on every later call. A URL is taken as given (no file check, no realpath, no archive
+# open-page.sh [--activate] <page.html | http(s)://url> — open a page or a web link once, then
+# reload that same tab on every later call. A URL is taken as given (no file check, no realpath, no archive
 # fallback) and is printed where a page prints its path; any other scheme is a usage error.
 #
 # macOS, default browser Microsoft Edge or Google Chrome, and running: one AppleScript call
@@ -28,14 +28,21 @@
 # A profile name must be an exact directory of the user-data dir, else it is ignored.
 # Test override: AIDEX_EDGE_USER_DATA.
 #
+# Link mode, --activate: for a link a person clicked in an app (the app is the caller). Same
+# routing, but the tab it reloads or adds is selected, its window raised and Edge (or Chrome)
+# activated, and a not-answering Edge names the calling app's Automation permission. Without
+# the flag nothing moves (artifact reloads keep the owner where they are reading).
+#
 # Prints `reloaded <path>` or `opened <path>`. Exit 0 ok, 1 no such file or the fallback failed,
 # 2 usage, 3 not opened, so it cannot land in another profile than the chosen one (stderr says why).
 # Test override: AIDEX_OPEN (the fallback opener). The default browser comes from LaunchServices.
 set -u
 
-list_only=0; [ $# -eq 1 ] && [ "$1" = --list ] && list_only=1   # hidden: the tab list, for the live test
-usage() { echo "usage: open-page.sh <page.html | http(s)://url>" >&2; exit 2; }
+usage() { echo "usage: open-page.sh [--activate] <page.html | http(s)://url>" >&2; exit 2; }
+activate=0; [ $# -ge 1 ] && [ "$1" = --activate ] && { activate=1; shift; }
+list_only=0; [ "$activate" = 0 ] && [ $# -eq 1 ] && [ "$1" = --list ] && list_only=1   # hidden: the tab list, for the live test
 [ $# -eq 1 ] && [ -n "$1" ] || usage
+case "$1" in -*) [ "$list_only" = 1 ] || usage ;; esac
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 fallback() { "${AIDEX_OPEN:-open}" "$path" && echo "opened $path"; }
@@ -81,6 +88,15 @@ esac
 # One script, four modes (argv: mode, then window id / tab index or the URL). Windows are
 # addressed by id, so reordering them between calls cannot misdirect a reload or a new tab. The app name is
 # written literally so the browser's own dictionary is the one that resolves URL and reload.
+# Default: the window's previous active tab is set back and nothing is raised. --activate:
+# the tab is selected, its window put in front of the app's others, then the app activated.
+keep="set active tab index of w to prev" pick_new="" pick_hit="" raise=""
+if [ "$activate" = 1 ]; then
+  keep="" pick_new="set active tab index of w to (count of tabs of w)"
+  pick_hit="set active tab index of w to (item 3 of argv as integer)"
+  raise="set index of w to 1
+      activate"
+fi
 osa() {
   osascript - "$@" 2>/dev/null <<APPLESCRIPT
 on run argv
@@ -97,24 +113,33 @@ on run argv
       end repeat
       return out
     else if theAction is "reload" then
-      tell tab (item 3 of argv as integer) of window id (item 2 of argv as integer) to reload
+      set w to window id (item 2 of argv as integer)
+      tell tab (item 3 of argv as integer) of w to reload
+      $pick_hit
+      $raise
       return "reloaded"
     else if theAction is "addto" then
       set w to window id (item 2 of argv as integer)
       set prev to active tab index of w
       tell w to make new tab at end of tabs with properties {URL:(item 3 of argv)}
-      set active tab index of w to prev
+      $keep
+      $pick_new
+      $raise
       return "opened"
     else
       if (count of windows) is 0 then
         make new window
-        set URL of active tab of front window to (item 2 of argv)
+        set w to front window
+        set URL of active tab of w to (item 2 of argv)
+        $raise
         return "opened"
       end if
       set w to front window
       set prev to active tab index of w
       tell w to make new tab at end of tabs with properties {URL:(item 2 of argv)}
-      set active tab index of w to prev
+      $keep
+      $pick_new
+      $raise
       return "opened"
     end if
   end tell
@@ -175,7 +200,8 @@ if [ "$listed" = 1 ]; then
 fi
 if [ -n "$profile" ]; then
   # Never `open -n` beside a running Edge that did not answer: it kills the busy one (BL-998).
-  [ "$running" = 1 ] && not_opened "Edge is not answering AppleScript (busy, or Automation permission missing for this terminal)"
+  caller="this terminal"; [ "$activate" = 1 ] && caller="the calling app"
+  [ "$running" = 1 ] && not_opened "Edge is not answering AppleScript (busy, or Automation permission missing for $caller)"
   new_window && exit 0
   not_opened "Edge did not open a new window"
 fi

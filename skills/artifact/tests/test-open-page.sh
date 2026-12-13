@@ -342,6 +342,39 @@ run com.apple.safari bash -c 'cd "$1" && bash "$2" https://example.com/reports/r
 [ "$RC" = 0 ] && [ "$OUT" = "opened https://example.com/reports/r.html" ] && [ "$(cat "$TMP/log/opener.args")" = "https://example.com/reports/r.html" ] \
   && ok "url: no archive fallback for a link" || bad "url archive: rc=$RC $OUT"
 
+# --- link mode (--activate): a link a person clicked in an app. The tab it reloads or adds is
+# selected, its window raised and Edge activated; the default (artifact reloads) moves nothing.
+# The AppleScript text is the only place a stub can see the difference, so the rows read it.
+script_has()  { grep -qF -- "$1" "$TMP/log/osa.script"; }
+RAISE="set index of w to 1"
+mkprofiles; mkcfg "/\tP1\n"
+prun STUB_ROWS=$'202|1|x\n101|1|y\n' bash "$SCRIPT" "$WEB"
+script_has "set active tab index of w to prev" && ! script_has "activate" && ! script_has "$RAISE" \
+  && ok "link mode: the default add restores the previous tab, raises nothing" || bad "default addto: $(cat "$TMP/log/osa.script")"
+prun STUB_ROWS=$'202|1|x\n101|1|y\n' bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $WEB" ] && [ "$(osa_calls)" = "$LIST_ONLY- addto 101 $WEB;" ] \
+  && ok "link mode: a new tab in the routed profile's window" || bad "activate addto: rc=$RC $OUT / $(osa_calls)"
+script_has "set active tab index of w to (count of tabs of w)" && ! script_has "set active tab index of w to prev" \
+  && script_has "$RAISE" && script_has "  activate" \
+  && ok "link mode: the added tab is selected, its window raised, Edge activated" || bad "activate addto script: $(cat "$TMP/log/osa.script")"
+prun STUB_ROWS="202|1|$WEB"$'\n'"101|3|$WEB"$'\n' bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "reloaded $WEB" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 3;" ] \
+  && script_has "set active tab index of w to (item 3 of argv as integer)" && script_has "$RAISE" && script_has "  activate" \
+  && ok "link mode: the reloaded tab of the routed profile is selected and raised" || bad "activate reload: rc=$RC $OUT / $(osa_calls)"
+run $EDGE STUB_ROWS="" bash "$SCRIPT" --activate "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- add $URL;" ] && script_has "$RAISE" && script_has "  activate" \
+  && ok "link mode, no profile: the front-window tab is selected and raised" || bad "activate add: rc=$RC $OUT / $(osa_calls)"
+run com.apple.safari bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 0 ] && [ "$(cat "$TMP/log/opener.args")" = "$WEB" ] && ok "link mode, other browser: the opener gets the link, not the flag" || bad "activate safari: $(cat "$TMP/log/opener.args" 2>/dev/null)"
+prun STUB_OSA_FAIL=1 bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 3 ] && [ "$OUT" = "open-page.sh: Edge is not answering AppleScript (busy, or Automation permission missing for the calling app); $WEB was not opened, so it cannot land in another profile (P1). Try again in a moment." ] \
+  && ok "link mode: Edge not answering names the calling app, not the terminal" || bad "activate not answering: rc=$RC $OUT"
+for args in "--activate" "--activate $WEB extra" "$WEB --activate" "--focus $WEB"; do
+  # shellcheck disable=SC2086
+  run $EDGE bash "$SCRIPT" $args
+  [ "$RC" = 2 ] && ! osa_ran && ! opener_ran && ok "link mode: '$args' is a usage error" || bad "activate usage '$args': rc=$RC $OUT"
+done
+
 # Live cell, opt-in: the real `list` against a running Edge. A stub cannot see a name clash
 # with the browser's own dictionary (`mode` once resolved to an Edge property and the list
 # came back empty); only the real osascript can.
