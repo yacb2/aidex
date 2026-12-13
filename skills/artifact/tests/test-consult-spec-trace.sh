@@ -40,7 +40,7 @@ Una decision y una pregunta.
 :::
 
 ::: item {#${IDB:-Q2} title="¿Aplazamos el segundo item?"${2:+ decided="$2"}${4:+ dropped="$4"}}
-¿Aplazamos el segundo item a la próxima ronda?
+Cambia cuándo se trata el segundo item de la lista, y se decide ahora para que la agenda de la próxima ronda quede cerrada. ¿Aplazamos el segundo item a la próxima ronda?
 
 - Sí: aplazarlo {recommended}
 - No — intentarlo ahora

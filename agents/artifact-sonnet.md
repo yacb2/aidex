@@ -116,7 +116,7 @@ return `BRIEF INCOMPLETE: no situation lead for <ids>`.** A brief that says "use
 - Each option is a short verb phrase for what that person sees or can do if it is chosen, not a rule name.
 - Internal ids go only on a trailing `Fuente:` line.
 - Options that differ on screen carry the pinned figure the brief gives.
-- Items the brief marks as decided go in a "decidido, corrígeme si no" group, one `item decided=<verdict> proposal=yes` each: the reader corrects them in place.
+- Items the brief marks as decided go in a "decidido, corrígeme si no" group, one `item decided=<verdict> proposal=yes` each: the reader corrects them in place. Each carries its own what, where and why (a paragraph, a table or a note of at least 12 words inside the item); never leave the explanation in a table or text above the items, the build refuses it.
 
 **Content rules the grader scores (rubric lines 1, 6, 7).** The title states the
 finding or verdict, never the topic. The block that answers the request comes first. Each

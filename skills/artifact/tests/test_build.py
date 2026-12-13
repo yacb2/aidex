@@ -146,7 +146,7 @@ Tres preguntas abiertas y una decisión cerrada.
 La consulta de hoy: qué escribe el agente cuando la página cambia.
 
 ::: item {#Q1 title="Fences o YAML" decided=yes proposal=yes}
-¿Fences de Pandoc o YAML anidado?
+¿Fences de Pandoc o YAML anidado? Cambia el formato en que el agente escribe el spec cada vez que la página cambia, y se decide ahora porque las rondas siguientes lo heredan.
 
 - Fences de Pandoc — prosa con marcas mínimas {recommended}
 - YAML anidado — estructura explícita
@@ -411,9 +411,14 @@ try:
               "verdict" % (flag, flag), ITEM.replace("decided=yes", 'decided="%s"' % flag),
               'data-title="Short name" data-decided>',
               'data-recommended checked>')
+    # BL-925: a proposal that BUILDS needs a body of its own, so only the rows that
+    # build one start from PITEM; the rows that refuse a proposal for another reason keep ITEM.
+    PITEM = ITEM.replace("¿La pregunta, preguntada?\n\n",
+                         "Cierra los doce ajustes menores de la lista de hoy, y se decide ahora "
+                         "para que el resto del plan no los espere. ¿La pregunta, preguntada?\n\n")
     # BL-692: a proposal is decided by the writer this round; the flag reaches the composer.
     holds("item: proposal=yes marks a decided item as a proposal",
-          ITEM.replace("decided=yes", "decided=yes proposal=yes"),
+          PITEM.replace("decided=yes", "decided=yes proposal=yes"),
           'data-decided data-proposal>')
     rejects("item: proposal=no is refused (one rule: yes or true)",
             ITEM.replace("decided=yes", "decided=yes proposal=no"), 2, "is not a value")
@@ -434,7 +439,7 @@ try:
     # option like the decided=yes flag does, or a re-pick of it reads as a
     # correction; and a dropped item is not a proposal (it is asked of no one).
     text_proposal = holds("item: a text-verdict proposal checks its {recommended} option",
-                          ITEM.replace("decided=yes", 'decided="Decidido" proposal=yes'),
+                          PITEM.replace("decided=yes", 'decided="Decidido" proposal=yes'),
                           'data-label="Sí, cerrar" data-recommended checked>')
     check("item: ...and only that one",
           text_proposal.count(" checked") == 1, text_proposal)
@@ -666,6 +671,59 @@ try:
           and dec.count("data-proposal") == 2
           and dec.index('data-id="Q1"') < dec.index('data-id="Q2"')
           and dec.index('id="G1"') < dec.index('data-id="Q1"'), dec)
+    # BL-925: a proposal carries its own what/where/why. The G1 shape that failed:
+    # the explanation in a table in the group's context, the items only a label
+    # and options. Refused, naming the item; the same items with a body build.
+    # The body is the item's own content: prose (before or after the options), a
+    # table or a nested note inside it; fenced code, headings and options do not count.
+    def g1(bodies):
+        items = "".join(
+            '::: item {#C%d title="Cambio %d" decided=yes proposal=yes}\n%s'
+            "- Aplicar {recommended}\n- No aplicar\n:::\n\n" % (i, i, b)
+            for i, b in enumerate(bodies, 1))
+        return ('::: masthead {title="Decidido"}\n:::\n\n'
+                '::: group {#G1 title="Correcciones"}\n'
+                "| Id | Qué | Dónde | Por qué |\n|---|---|---|---|\n"
+                "| C1 | Renombrar el campo | el esquema | para evitar la confusión |\n\n"
+                + items + ":::\n")
+    LONG = ("Renombra el campo de fecha en el esquema de la base de datos para que "
+            "coincida con el nombre que ya usa la interfaz, y evita así errores.\n\n")
+    rejects("proposal: six items with only options (explanation in a group table) are refused",
+            g1([""] * 6), 9, "C1")
+    holds("proposal: the same six items, one paragraph each, build",
+          g1([LONG] * 6), 'data-id="C6"', "data-proposal")
+    rejects("proposal: a tiny table inside the item is under the threshold",
+            g1(["| a | b |\n|---|---|\n| c | d |\n\n"]), 9, "C1")
+    holds("proposal: a one-line lead plus a table inside the item counts its cells",
+          g1(["Renombra campos.\n\n| Qué | Dónde | Por qué |\n|---|---|---|\n"
+              "| campo de fecha | el esquema | coincide con la interfaz |\n\n"]),
+          'data-id="C1"')
+    holds("proposal: a short lead plus a nested note of 16 words builds",
+          g1(["Corto.\n\n::: note\nRenombra el campo de fecha del esquema de la base "
+              "para que coincida con el nombre que usa la interfaz hoy.\n:::\n\n"]),
+          'data-id="C1"')
+    holds("proposal: prose placed after the option lines counts",
+          g1([""]).replace("- No aplicar\n:::", "- No aplicar\n\n" + LONG.strip() + "\n:::", 1),
+          'data-id="C1"')
+    rejects("proposal: a ~~~ fence holding a ``` line and a long line is not prose",
+            g1(["~~~\n```bash\n" + LONG.strip() + "\n~~~\n\n"]), 9, "C1")
+    holds("proposal: a #925 line is prose, not a heading",
+          g1(["#925 renombra el campo de fecha del esquema para que coincida con la interfaz.\n\n"]),
+          'data-id="C1"')
+    rejects("proposal: a short question lead (11 words) is under the threshold",
+            g1(["Uno dos tres cuatro cinco seis siete ocho nueve diez once.\n\n"]), 9, "12 words")
+    holds("proposal: a 12-word paragraph is at the threshold and builds",
+          g1(["Uno dos tres cuatro cinco seis siete ocho nueve diez once doce.\n\n"]),
+          'data-id="C1"')
+    # The largest chunk counts, not the sum: a label line plus a source line
+    # is the shape BL-925 refuses; a `|--|` separator is not words either.
+    rejects("proposal: two 6-word paragraphs do not add up to a 12-word one",
+            g1(["Uno dos tres cuatro cinco seis.\n\nSiete ocho nueve diez once doce.\n\n"]), 9, "12 words")
+    rejects("proposal: a short-dash separator row is not words",
+            g1(["Corto.\n\n| uno dos tres | cuatro cinco seis | siete ocho nueve |\n|--|--|--|\n\n"]), 9, "12 words")
+    holds("proposal: an open item (no proposal=) needs no body of its own",
+          g1([""]).replace(" proposal=yes", "").replace(" decided=yes", ""),
+          'data-id="C1"')
     # BL-533: masthead dropped-ids records ids the page no longer carries.
     MAST = '::: masthead {title="T" dropped-ids="Q7 Q8"}\n:::\n\n'
     holds("masthead: dropped-ids reaches the page as the consult-dropped meta",
@@ -853,7 +911,7 @@ try:
               '::: item {#Q7 title="Descartada" dropped="Absorbida por Q5"}\nYa no.\n:::\n:::\n\n'
               '::: group {#G3 title="Propuestas"}\n'
               '::: item {#P1 title="Propuesta" decided=yes proposal=yes}\n'
-              "Corrígeme.\n\n- Así {recommended}\n- Reabrir\n:::\n:::\n")
+              "Corrígeme si no estás de acuerdo: cambia la forma de cerrar esta propuesta y se decide hoy para no frenar la ronda.\n\n- Así {recommended}\n- Reabrir\n:::\n:::\n")
     for key, rendered, why in (
             ("Q5", False, "new-round's row for a verdict the fold shows"),
             ("D1", False, "new-round's row for a decided=yes item the fold shows"),
@@ -1263,7 +1321,7 @@ try:
                          dict(rows["rows"][1], depends_on="Q14")]}
     with open(os.path.join(tmp, "dep.json"), "w", encoding="utf-8") as fh:
         json.dump(dep_rows, fh)
-    q14 = ('::: item {#Q14 title="Forma de Inicio"%s}\n¿Qué forma?\n\n'
+    q14 = ('::: item {#Q14 title="Forma de Inicio"%s}\nElige la forma que tendrá la pantalla de inicio, y se decide ahora para que el resto de la galería la use. ¿Qué forma?\n\n'
            '- B\n- C {recommended}\n:::\n\n')
     gal_dep = ('::: gallery {#E title="Galería audit" rows="dep.json" '
                'root="%s"}\n:::' % checkout)

@@ -47,6 +47,9 @@ You grade one HTML page the way its reader will meet it: from screenshots only.
 8. A consultation item that asks about a text or content no tile shows (a draft message,
    email, comment, reply), or says it is somewhere else ("in the chat"), caps the SCORE
    at 8, as the rubric says: the reader cannot answer it, so it is never handed over.
+9. A decided item (a "decidido, corrígeme si no" proposal) that is not understandable
+   without reading outside it costs a point under rubric line 1: its what, where and why sit
+   in a table or context above it and the item shows only a label and options. Name the item.
 
 You never see the page's spec, HTML or the builder's notes, and you do not ask for them. If
 the manifest or a tile file is missing, return `INVALID: missing <path>` (reason on line 2).

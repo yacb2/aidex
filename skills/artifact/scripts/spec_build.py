@@ -955,6 +955,64 @@ def _refuse_draft_not_on_page(node, a, head, opts):
         "declare draft=\"none: <why>\"" % (node.id, noun.group(0), why))
 
 
+# BL-925: a proposal item (decided=yes proposal=yes) is answered where it sits,
+# so it carries its own what/where/why. The reader must not scroll up to a group
+# context or a table to learn what the item changes. What counts is the item's
+# own content: its prose, the cells of a table inside it and a note or callout
+# nested in it. Not counted: the option lines (split out before this runs),
+# fenced code and headings.
+PROPOSAL_MIN_WORDS = 12
+
+
+def _own_words(lines):
+    """Words of the largest chunk (a paragraph or a table: lines between blank
+    lines) outside fenced code, headings and table separator rows. The largest,
+    not the sum: a label line plus a `Fuente:` line is the shape BL-925 refuses."""
+    best = cur = 0
+    fence = None
+    for ln in lines:
+        before, fence = fence, md_body.fence_state(ln, fence)
+        if before is not None or fence is not None:
+            continue
+        text = ln.strip()
+        if not text:
+            best, cur = max(best, cur), 0
+            continue
+        if md_body.HEADING.match(text) or md_body.SEP_ROW.match(text):
+            continue
+        if text.startswith("|"):
+            text = " ".join(text.strip("|").split("|"))
+        cur += len(text.split())
+    return max(best, cur)
+
+
+def _aside_words(node):
+    return max([_own_words(node.raw_body)]
+               + [_aside_words(c) for c in node.children])
+
+
+def _item_words(head, tail):
+    best = 0
+    for kind, payload in head + tail:
+        if kind == "prose":
+            best = max(best, _own_words(payload))
+        elif payload.block_type in ASIDES:
+            best = max(best, _aside_words(payload))
+    return best
+
+
+def _refuse_proposal_without_body(node, head, tail):
+    if _item_words(head, tail) >= PROPOSAL_MIN_WORDS:
+        return
+    raise SpecBuildError(
+        node.line, "`item` %s is a proposal (proposal=yes) but its own body has "
+        "no explanation: write a paragraph, a table or a note of at least %d "
+        "words in the item itself saying what it changes, where and why. The "
+        "reader answers the item where it sits, so the explanation belongs in "
+        "the item, not in the group's context or a table above it"
+        % (node.id, PROPOSAL_MIN_WORDS))
+
+
 @emitter("item")
 def emit_item(node, ctx):
     a = _attrs(node, {"title", "heading", "decided", "dropped", "free",
@@ -1185,6 +1243,7 @@ def emit_item(node, ctx):
                     "{recommended} on a select=one item, so it cannot say which "
                     "one is proposed: keep the marker on that one")
             check_recommended = True
+        _refuse_proposal_without_body(node, head, tail)
         flag += " data-proposal"
     # The rail label is data-title, so it must be visible text of the item: when
     # the h3 is a question (or a heading=) that is not the title, the title shows

@@ -384,7 +384,9 @@ check("a spec with nothing decided comes back byte-identical",
 # BL-692: a proposal lasts one round, and expires only if the reader SAW it: it carried
 # data-proposal on the saved answered snapshot. One written this turn (absent from it)
 # keeps proposal=yes whichever order the verbs run in; no snapshot expires nothing.
-two = PAGE.replace(" decided=yes", " decided=yes proposal=yes").replace(
+# BL-925: a proposal carries its own explanation, so the proposal fixtures start from PAGE with one on Q2.
+PAGE_P = PAGE.replace("¿El marcador va", "Cambia dónde se escribe el marcador de alineación de cada columna, y se decide ahora para las tablas nuevas. ¿El marcador va", 1)
+two = PAGE_P.replace(" decided=yes", " decided=yes proposal=yes").replace(
     'title="Fences o YAML"    }', 'title="Fences o YAML" decided=Fences proposal=yes}', 1)
 SNAP = ('<section class="consult-item" data-id="Q2" data-title="x" data-decided data-proposal>'
         '</section><section class="consult-item" data-id="Q1" data-title="y"></section>')
@@ -538,7 +540,7 @@ check("a same-round full paste without the proposal supersedes the earlier pick:
 # and it must still end the block above it: read into the last item's block, its lines turn a bare pick
 # into a pick plus a note (the 225f968e guard misses it) and text after a gallery row's marks into a
 # refused paste. A section-only paste is a full composer paste.
-ONEPROP = PAGE.replace(" decided=yes", " decided=yes proposal=yes")
+ONEPROP = PAGE_P.replace(" decided=yes", " decided=yes proposal=yes")
 for head in ("## Decidido sin corrección", "## Accepted without correction"):
     ACC = "\n" + head + "\n\n- Q2 · Marcador de columna: Sí, `---:` es markdown estándar\n"
     BARE = G1 + "### Q1 · Fences o YAML\n\n- Fences de Pandoc\n" + ACC
@@ -1807,7 +1809,7 @@ Contexto dos.
     # (decide, add-item) folds it itself. (A bare pick is already refused on spec_build
     # --new-round by the contract's strict consult-round-pick.)
     # Layer: the two CLIs on files, the boundary the builder runs.
-    acc_spec = PAGE.replace(" decided=yes", " decided=yes proposal=yes")
+    acc_spec = PAGE_P.replace(" decided=yes", " decided=yes proposal=yes")
     acc = "## Decidido sin corrección\n\n- Q2 · Marcador de columna: Sí\n"
     rnd = lambda path: re.search(r'name="consult-round" content="(\d+)"', read(path)).group(1)
     q2_live = lambda path: bool(re.search(r'<section[^>]*data-id="Q2"[^>]*data-proposal',
@@ -1883,7 +1885,7 @@ Contexto dos.
           r.returncode == 0 and rnd(pg(bp)) == "2" and "{provisional}" not in read(bp)
           and not q1_ticked(pg(bp)), r.stdout + r.stderr)
     bp = nr("nr-build-prov-acc", gone_rep + "\n" + acc,
-            prov_spec.replace(" decided=yes", " decided=yes proposal=yes"))
+            prov_spec.replace(" decided=yes", " decided=yes proposal=yes").replace("¿El marcador va", "Cambia dónde se escribe el marcador de alineación de cada columna, y se decide ahora para las tablas nuevas. ¿El marcador va", 1))
     r = subprocess.run([sys.executable, BUILD, bp, "-o", pg(bp)], capture_output=True, text=True)
     check("BL-822 the refusal over an accepted proposal AND a withdrawn pick names both",
           r.returncode == 1 and "proposal #Q2" in r.stderr and "pick on #Q1" in r.stderr,

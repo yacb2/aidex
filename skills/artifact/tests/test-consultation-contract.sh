@@ -896,7 +896,9 @@ grep -q "WARN \[consult-lead-id\].*'E3'" "$TMP/out" \
 # silent. The BUILD warns (it alone knows which paragraph became the heading);
 # rc stays 0. Silent: a situation before the question (N2), a situation with
 # no question (N3, title-headed), options only under a statement title (N4),
-# settled items (N5 decided, N6 proposal) and a notes box with a "?" title.
+# settled items (N5 decided, N6 proposal: its question-only first paragraph is
+# silent, and a second paragraph carries the 12 words the build asks of a proposal)
+# and a notes box with a "?" title.
 cat > "$TMP/built-nolead.spec.md" <<'SPEC'
 ::: masthead {lang="en" visual="none: consultation"}
 # Missing leads
@@ -940,6 +942,8 @@ Do we keep the result?
 
 ::: item {#N6 title="Proposed" decided=yes proposal=yes}
 Do we keep the result?
+
+The result of a repeated search is kept for an hour, so the second call is fast.
 
 - Keep it {recommended}
 - Recompute it
