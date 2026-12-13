@@ -329,6 +329,20 @@ with a temp `CLAUDE_CONFIG_DIR`: path predicate (accept and refuse, `_archive/`,
 (suppression, once per session, another session, subagents, 7-day cleanup that survives a stale directory), the three tool shapes, malformed
 input and the output shape.
 
+## primary-branch-nudge.sh — a primary checkout left on a non-default branch (SessionStart, startup)
+
+BL-1004: a primary checkout that sits on a branch other than its default takes every later
+session's commits onto that branch (one frontend stayed on a sketch branch for five weeks).
+From the stdin `cwd`, `skills/worktree/scripts/primary-branch-check.sh` resolves the project
+(`find_project_root`) and names each primary checkout of it (the root repo and immediate
+child repos; never a linked worktree) whose branch is not the default (origin/HEAD, else
+`main`, else `master`) and that no live plan under `.context/plans/` names, with the date of
+the newest reflog move to it. One line per checkout goes to both `additionalContext` (the
+session that would commit) and `systemMessage` (the owner); nothing else prints. Every
+startup, no daily stamp: the point is the session that is about to commit. Fails open and
+silent. The same lines appear in `leftover-sweep.sh`. Test: `python3 hooks/test-primary-branch-nudge.py`
+(the judgement: `bash skills/worktree/scripts/test-primary-branch-check.sh`).
+
 ## docker-orphan-nudge.sh — compose projects whose working directory is gone (SessionStart, startup)
 
 At most once a day per project and config dir, one `systemMessage` line when the last

@@ -137,5 +137,32 @@ rm "$WS/.context/worktrees/config.env"; mkdir -p "$P/alpha-wt-empty"
 out="$(run)"
 [[ -d "$P/alpha-wt-empty" && "$out" == "no worktree config at $WS; leftover sweep skipped" ]] || fail "noconf: $out"
 
+# --- BL-1004: worktrees made with a plain `git worktree add` are listed, config or not ---
+# No config: every linked worktree of every repo is listed (read-only), nothing is removed.
+mkws plain
+rm "$WS/.context/worktrees/config.env"; mkdir -p "$P/alpha-wt-empty"
+git -C "$WS/app" worktree add -q -b release "$TMP/plain/rel"
+git -C "$WS/app" worktree add -q --detach "$P/alpha-wt-det/app"
+out="$(run)"
+[[ "$out" == "no worktree config at $WS; leftover sweep skipped"* ]] || fail "plain: skipped line: $out"
+[[ "$out" == *"worktree not made by worktree.sh: $TMP/plain/rel [release] (repo $WS/app)"* ]] || fail "plain: release worktree not listed: $out"
+[[ "$out" == *"worktree not made by worktree.sh: $P/alpha-wt-det/app [detached] (repo $WS/app)"* ]] || fail "plain: detached worktree not listed: $out"
+[[ -d "$P/alpha-wt-empty" && -d "$TMP/plain/rel" ]] || fail "plain: something was removed without a config"
+# With config: a worktree outside the wrappers is listed, one inside them is not (worktree.sh's own).
+mkws plaincfg
+git -C "$WS/app" worktree add -q -b outside "$TMP/plaincfg/out"
+git -C "$WS/app" worktree add -q -b inside "$P/alpha-wt-in/app"
+out="$(run)"
+[[ "$out" == *"worktree not made by worktree.sh: $TMP/plaincfg/out [outside] (repo $WS/app)"* ]] || fail "plaincfg: outside worktree not listed: $out"
+[[ "$out" != *"alpha-wt-in"* && "$out" != *"no worktree leftovers"* ]] || fail "plaincfg: wrapper worktree printed or clean line: $out"
+# A primary checkout left on a non-default branch is named, with or without config.
+mkws offbranch
+GIT_COMMITTER_DATE=2026-11-07T10:00:00Z git -C "$WS/app" checkout -q -b sketch
+out="$(run)"
+[[ "$out" == *"$WS/app: primary checkout on branch 'sketch' since 2026-11-07 ("* && "$out" != *"no worktree leftovers"* ]] || fail "offbranch: $out"
+rm "$WS/.context/worktrees/config.env"
+out="$(run)"
+[[ "$out" == *"$WS/app: primary checkout on branch 'sketch' since 2026-11-07 ("* ]] || fail "offbranch noconf: $out"
+
 if [[ $failures -eq 0 ]]; then echo "ok: leftover-sweep"; exit 0; fi
 echo "$failures failure(s)"; exit 1

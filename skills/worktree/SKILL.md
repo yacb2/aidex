@@ -76,6 +76,7 @@ could not run a second copy of itself. A project now supplies only
 **Before any sub-action**, run `bash "${CLAUDE_SKILL_DIR}/scripts/leftover-sweep.sh"` and show its output.
 It removes empty leftover folders and prunes dead worktree records by itself; every `LEFTOVER` line
 (a non-empty folder no repo registers) becomes a question to the owner, remove or keep, before you proceed. Lines marked `skipped` or `left alone` go to the owner as-is, no action.
+Two report-only kinds come even with no `config.env` (BL-1004): `worktree not made by worktree.sh` (a plain `git worktree add`, listed with its branch and repo) and `primary checkout on branch '<b>' since <date>` (`scripts/primary-branch-check.sh`: a primary checkout off its default branch that no live plan names; the `primary-branch-nudge.sh` SessionStart hook says the same at startup). Both go to the owner as-is: remove, keep, or switch back is the owner's call.
 
 Dispatch by first argument:
 

@@ -10,6 +10,10 @@
 # The workspace root is the `<base>` next to the `<base>-wt-<slug>` the caller stands in
 # (or one level up, for a WT_PARENT folder beside it),
 # else find_project_root. No `.context/worktrees/config.env` there: nothing is touched.
+# Listed, config or not (BL-1004): every linked worktree outside the wrappers, as
+# `worktree not made by worktree.sh: <path> [<branch>|detached] (repo <r>)` (with no config,
+# every linked worktree), and each primary checkout left on a non-default branch
+# (primary-branch-check.sh). Both are reports only.
 # Usage: leftover-sweep.sh [--root <workspace-dir>]
 # Always exits 0 unless the arguments are wrong.
 
@@ -52,11 +56,6 @@ WS_NAME="$(basename "$WS_ROOT")"
 WS_PARENT="$(wt_parent_of "$WS_ROOT")"   # WT_PARENT, else beside the root
 WRAP="$WS_PARENT/$WS_NAME-wt-"
 
-if [ ! -f "$WS_ROOT/.context/worktrees/config.env" ]; then
-  echo "no worktree config at $WS_ROOT; leftover sweep skipped"
-  exit 0
-fi
-
 found=0
 repos=()
 candidates=()
@@ -72,6 +71,50 @@ for r in ${candidates[@]+"${candidates[@]}"}; do
     echo "broken git repo (skipped): $r"
   fi
 done
+
+# list_plain — linked worktrees worktree.sh did not make: outside the wrappers, or any
+# when there is no config (worktree.sh makes none without one). Prunable ones are step 1's.
+list_plain() {
+  local r line cur br prunable first
+  for r in ${repos[@]+"${repos[@]}"}; do
+    cur="" br="" prunable=0 first=1
+    while IFS= read -r line; do
+      case "$line" in
+        "worktree "*) cur="${line#worktree }" br="" prunable=0 ;;
+        "branch refs/heads/"*) br="${line#branch refs/heads/}" ;;
+        detached) br=detached ;;
+        prunable*) prunable=1 ;;
+        "")
+          if [ -n "$cur" ] && [ "$first" = 0 ] && [ "$prunable" = 0 ]; then
+            case "$cur" in
+              "$WRAP"*) [ "$1" = noconfig ] || { cur=""; continue; } ;;
+            esac
+            found=1
+            echo "worktree not made by worktree.sh: $cur [$br] (repo $r)"
+          fi
+          [ -n "$cur" ] && first=0
+          cur="" ;;
+      esac
+    done <<EOF2
+$(git -C "$r" worktree list --porcelain 2>/dev/null || true)
+
+EOF2
+  done
+}
+off_branch() {
+  local o
+  o="$(bash "$(dirname "${BASH_SOURCE[0]}")/primary-branch-check.sh" --root "$WS_ROOT" 2>/dev/null || true)"
+  [ -n "$o" ] || return 0
+  found=1
+  printf '%s\n' "$o"
+}
+
+if [ ! -f "$WS_ROOT/.context/worktrees/config.env" ]; then
+  echo "no worktree config at $WS_ROOT; leftover sweep skipped"
+  list_plain noconfig
+  off_branch
+  exit 0
+fi
 
 # abs_path PATH BASE — PATH made absolute against BASE, "." and ".." collapsed textually
 # (the target may be gone); a gitdir is relative under worktree.useRelativePaths
@@ -158,6 +201,9 @@ for c in "$WRAP"*; do
   echo "LEFTOVER (not empty, ask the owner): $c ($(du -sh "$c" | cut -f1))"
   echo "  entries: $(ls -A "$c" | tr '\n' ' ')"
 done
+
+list_plain config
+off_branch
 
 [ "$found" -eq 1 ] || echo "no worktree leftovers"
 exit 0
