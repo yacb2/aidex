@@ -23,7 +23,7 @@ project whose entire test surface is shell scripts.
 ## The suite
 
 `tests/run-all.sh` auto-discovers `test-*.sh` across `tests/`, `skills/*/tests/` and
-`hooks/`. It skips 9 docker-dependent tests unless `RUN_DOCKER_TESTS=1`, so its reported
+`hooks/`. It skips the docker-dependent worktree tests unless `RUN_DOCKER_TESTS=1`, so its reported
 count is a floor.
 
 **Evals are not tests and never enter a selection.** The runner globs `test-*.sh`, so
@@ -47,8 +47,14 @@ clone until `profile-init.py` seeds a profile there. Both `sweep-gate.sh` and
 `module_map` names the map `affected-tests.sh` resolves through: one module per
 `skills/<name>/`, plus `hooks`, `install`, `rules` and the suite harness.
 
-The map's repo `test_hint` is a **loop**, not a bare runner — a shell suite has one file
-per test, so `bash a.sh b.sh` would run only the first and pass the second as an argument.
+The map's repo `test_hint` is `bash tests/run-all.sh tests/test-*.sh {path}`: the runner
+takes the selected files as arguments and runs them through its own pool, in discovery
+order, with the same report (`selection: N of M` first). `tests/test-*.sh` is the smoke set
+that rides along with every selection: about 40 repo-wide lints and lockstep checks that any
+change can break (on 2026-12-13 a fix to one artifact script broke
+`tests/test-no-sigpipe-pipes.sh`, and only the open-page tests had run). Until 2026-12-13 the
+hint was a serial `for` loop that stopped at the first failure: an artifact change ran its
+73 tests one at a time. A name the runner does not discover is refused (exit 2).
 
 Verified 2026-09-08: a diff touching `skills/artifact/scripts/dash/check_artifact.py`
 selects that skill's tests plus the three cross-skill lockstep tests, not

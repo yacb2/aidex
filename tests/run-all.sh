@@ -58,6 +58,14 @@
 # Usage:
 #   tests/run-all.sh            # quiet: one line per test, failures reprinted in full
 #   tests/run-all.sh --verbose  # stream every test's output as it runs
+#   tests/run-all.sh <test>...  # only these (paths from the repo root): the per-fix run
+#
+# A SELECTION RUNS THROUGH THE SAME POOL. The per-fix command used to be a serial
+# `for t in ...; do ...; done` loop (the testing profile's test_hint): every artifact test one
+# at a time, 1742 s of CPU in a row, while the full run used five cores (2026-12-13,
+# .context/research/2026-12-13-aidex-suite-speed in aidex_ws). Each named test must be one this
+# runner discovers, so a selection cannot run something the full suite does not; the floor
+# below is the full run's and does not apply to a selection, and the first line says it is one.
 #
 # Exit 0 only when every test passes and no test changes verdict between roots.
 
@@ -68,14 +76,21 @@ cd "$REPO_ROOT"
 
 VERBOSE=0
 LIST_ONLY=0
-case "${1:-}" in
-  --verbose|-v) VERBOSE=1 ;;
-  # `--list` prints the discovered set and exits. It exists so the discovery
-  # census (tests/test-discovery-census.sh) can ask this file what it found
-  # instead of re-implementing the globs — a second copy of them would drift,
-  # which is the defect the census is there to catch.
-  --list)       LIST_ONLY=1 ;;
-esac
+SELECTED=()
+for _a in "$@"; do
+  case "$_a" in
+    --verbose|-v) VERBOSE=1 ;;
+    # `--list` prints the discovered set and exits. It exists so the discovery
+    # census (tests/test-discovery-census.sh) can ask this file what it found
+    # instead of re-implementing the globs — a second copy of them would drift,
+    # which is the defect the census is there to catch.
+    --list)       LIST_ONLY=1 ;;
+    -*)           echo "usage: tests/run-all.sh [--verbose|--list] [<test>...]" >&2; exit 2 ;;
+    *)            _a="${_a#./}"; _a="${_a#"$REPO_ROOT"/}"
+                  [[ -n "$_a" ]] || { echo "run-all.sh: an empty test name selects nothing" >&2; exit 2; }
+                  SELECTED+=("$_a") ;;
+  esac
+done
 
 shopt -s nullglob
 TESTS=(tests/test-*.sh tests/native-eval/test-*.sh skills/*/tests/test-*.sh skills/*/tests/test_*.py
@@ -90,13 +105,14 @@ for _t in "${TESTS[@]}"; do
   [[ "$_t" == skills/worktree/scripts/test-* ]] || _KEPT+=("$_t")
 done
 TESTS=("${_KEPT[@]}")
+NOT_A_TEST=skills/worktree/scripts/test-db-preflight.sh
 if [[ "${RUN_DOCKER_TESTS:-0}" == "1" ]]; then
   # `test-db-preflight.sh` is a PRODUCTION script, not a test: it preflights the
   # TEST database, which is why its name starts that way. Discovery by filename
   # cannot tell the two apart, so the one liar is named here. Its real test is
   # `test-test-db-preflight.sh`, which the glob picks up.
   for _wt in skills/worktree/scripts/test-*.sh; do
-    [[ "$_wt" == */test-db-preflight.sh ]] && continue
+    [[ "$_wt" == "$NOT_A_TEST" ]] && continue
     TESTS+=("$_wt")
   done
 else
@@ -104,7 +120,8 @@ else
   # run keeps both; every other worktree test stays behind RUN_DOCKER_TESTS=1.
   TESTS+=(skills/worktree/scripts/test-orphan-sweep.sh skills/worktree/scripts/test-leftover-sweep.sh)
   for _wt in skills/worktree/scripts/test-*.sh; do
-    [[ "$_wt" == */test-orphan-sweep.sh || "$_wt" == */test-leftover-sweep.sh ]] || DOCKER_SKIPPED+=("$_wt")
+    [[ "$_wt" == */test-orphan-sweep.sh || "$_wt" == */test-leftover-sweep.sh || "$_wt" == "$NOT_A_TEST" ]] \
+      || DOCKER_SKIPPED+=("$_wt")
   done
 fi
 DOCKER_SKIPPED=("${DOCKER_SKIPPED[@]:-}")
@@ -114,6 +131,34 @@ shopt -u nullglob
 if [[ $LIST_ONLY -eq 1 ]]; then
   printf '%s\n' "${TESTS[@]}"
   exit 0
+fi
+
+if [[ ${#SELECTED[@]} -gt 0 ]]; then
+  # Keep discovery order (the report reads like a full run's) and refuse a name the runner
+  # does not discover: a typo or a non-test must not shrink the run to a green nothing.
+  # The worktree module's glob also expands to the one production script named test-*
+  # ($NOT_A_TEST): it is dropped here, in both modes, rather than refused or run.
+  _KEPT=(); _SKIPPED_SEL=()
+  for _s in "${SELECTED[@]}"; do
+    _known=0
+    [[ "$_s" == "$NOT_A_TEST" ]] && continue
+    for _t in "${TESTS[@]}" ${DOCKER_SKIPPED[@]+"${DOCKER_SKIPPED[@]}"}; do [[ "$_s" == "$_t" ]] && { _known=1; break; }; done
+    [[ $_known -eq 1 ]] || { echo "run-all.sh: not a test this runner discovers: $_s" >&2; exit 2; }
+  done
+  for _t in "${TESTS[@]}"; do
+    for _s in "${SELECTED[@]}"; do [[ "$_s" == "$_t" ]] && { _KEPT+=("$_t"); break; }; done
+  done
+  for _t in ${DOCKER_SKIPPED[@]+"${DOCKER_SKIPPED[@]}"}; do
+    for _s in "${SELECTED[@]}"; do [[ "$_s" == "$_t" ]] && { _SKIPPED_SEL+=("$_t"); break; }; done
+  done
+  printf 'selection: %d of %d discovered tests — not the full suite\n\n' "${#_KEPT[@]}" "${#TESTS[@]}"
+  TESTS=("${_KEPT[@]:-}"); [[ -z "${TESTS[0]:-}" ]] && TESTS=()
+  DOCKER_SKIPPED=("${_SKIPPED_SEL[@]:-}"); [[ -z "${DOCKER_SKIPPED[0]:-}" ]] && DOCKER_SKIPPED=()
+  if [[ ${#TESTS[@]} -eq 0 ]]; then
+    printf 'skipped %d docker-dependent test(s) — run with RUN_DOCKER_TESTS=1 to include them\n' "${#DOCKER_SKIPPED[@]}"
+    printf '\nran 0 tests: 0 passed, 0 skipped, 0 failed\n'
+    exit 0
+  fi
 fi
 
 PASS=0
@@ -268,7 +313,7 @@ done
 ROOT_REACHING='\.\./\.\.|\$HOME/\.claude|aidex/manifest|parents\[[2-9]\]|\.parent\.parent\.parent'
 PARITY=()
 if [[ "${RUN_INSTALL_PARITY:-}" == "full" ]]; then
-  PARITY=("${PARITY_POOL[@]}")
+  PARITY=(${PARITY_POOL[@]+"${PARITY_POOL[@]}"})
 else
   # NOT `grep -v ... | grep -q ...`. Under `set -o pipefail` that pipeline is a
   # race: `grep -q` exits at the FIRST match and closes the pipe, `grep -v` takes
@@ -279,7 +324,7 @@ else
   # (test_registry_lockstep.py, 38 KB). Silent, load-dependent under-selection is
   # the worst failure this pass could have: it drops a test from the check and
   # still prints a green line.
-  for t in "${PARITY_POOL[@]}"; do
+  for t in ${PARITY_POOL[@]+"${PARITY_POOL[@]}"}; do   # bash 3.2: an empty array is unbound under set -u
     filtered="$(grep -v -E '\.\./\.\./(artifact|audit|backlog|bugfix|comm|conventions|coverage|decision|loop|plan-exec|plan|reference|request|research|review|skill|workflow|worktree)/' "$t" 2>/dev/null)"
     if [[ $? -gt 1 ]]; then
       printf 'parity: FAIL — could not read %s while selecting\n' "$t"
@@ -292,11 +337,12 @@ else
   done
 fi
 
-[[ $VERBOSE -eq 1 ]] && printf 'parity selected: %s\n' "${PARITY[@]}"
+[[ $VERBOSE -eq 1 && ${#PARITY[@]} -gt 0 ]] && printf 'parity selected: %s\n' "${PARITY[@]}"
 
 # A selector that silently selected nothing would print a green parity line over an
 # empty set — the exact "checker lies by omission" shape this runner keeps meeting.
-if [[ ${#PARITY[@]} -eq 0 ]]; then
+# A selection may hold no root-reaching test at all; only the full run must find some.
+if [[ ${#PARITY[@]} -eq 0 && ${#SELECTED[@]} -eq 0 ]]; then
   printf 'parity: FAIL — the root-reaching selector matched 0 of %d shipped tests\n' "${#PARITY_POOL[@]}"
   PARITY_ISSUES+=("parity:selector-matched-nothing")
 fi
@@ -408,7 +454,7 @@ printf '\nran %d tests: %d passed, %d skipped, %d failed\n' \
 # prevent, and a floor computed from them would agree with any collapse. Raise it
 # when the suite grows; it is a floor, not a count.
 MIN_TESTS=160
-if [[ ${#TESTS[@]} -lt $MIN_TESTS ]]; then
+if [[ ${#SELECTED[@]} -eq 0 && ${#TESTS[@]} -lt $MIN_TESTS ]]; then
   printf 'discovery FAIL: %d tests discovered, floor is %d — a glob in this file stopped matching\n' \
     "${#TESTS[@]}" "$MIN_TESTS"
   DISCOVERY_SHORT=1
