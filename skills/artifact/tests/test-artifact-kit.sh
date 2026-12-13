@@ -492,6 +492,75 @@ CLAUDE_CONFIG_DIR="$ACC" bash "$WRAP" --title "Account" --favicon "ZZ" --in "$TM
 grep -q '%3EZZ%3C/text%3E' "$NOPROF/.context/reports/f.html" 2>/dev/null \
   || fail "--favicon did not win over the account profile's favicon"
 
+# ---------- `Favicon file:` inlines a designed SVG (BL-1001) ---------------
+# A text favicon is drawn by aidex (black, clipped past one wide letter); a file
+# icon is drawn by whoever designs it. The path is relative to the profile file's
+# own directory, and the SVG goes INTO the page as a data URI: pages are archived
+# and opened from other paths, so an href to the file would break. Precedence is
+# BL-1000's, layer by layer: --favicon > project profile > account profile, and
+# inside one profile the file beats the `Favicon:` text. A file that cannot be
+# used (missing, not an SVG) warns once and falls back to that profile's text.
+icon_of() { # page -> the decoded SVG/text its <link rel=icon> carries, or nothing
+  python3 - "$1" <<'PY'
+import base64, re, sys, urllib.parse
+m = re.search(r'<link rel="icon" href="data:image/svg\+xml(;base64)?,([^"]+)"',
+              open(sys.argv[1], encoding="utf-8").read())
+if m:
+    sys.stdout.write(base64.b64decode(m.group(2)).decode() if m.group(1)
+                     else urllib.parse.unquote(m.group(2)))
+PY
+}
+# Generic coloured squares; the comments make each one recognisable when decoded.
+svg() { printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><!-- %s --><rect width="32" height="32" rx="6" fill="%s"/></svg>\n' "$1" "$2"; }
+FACC="$TMP/ficon-account"; mkdir -p "$FACC/aidex/icons"
+svg account-square '#1F6F3F' > "$FACC/aidex/icons/acc.svg"
+printf '# Account fixture\n\n## Identity\n\n- Favicon: AC\n- Favicon file: icons/acc.svg\n' \
+  > "$FACC/aidex/artifact-profile.md"
+FP="$TMP/ficon-proj"; mkdir -p "$FP/.context/profiles" "$FP/.context/icons"
+svg project-square '#2A4FA0' > "$FP/.context/icons/proj.svg"
+# Wrong case on purpose: the field reads like every other profile field.
+printf '# Project fixture\n\n## Identity\n\n- Favicon: XY\n- favicon FILE: `../icons/proj.svg`\n' \
+  > "$FP/.context/profiles/artifact.md"
+CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
+     --out "$FP/.context/reports/p.html" >/dev/null 2>"$TMP/fp.err" \
+  || fail "BL-1001: wrapping with a project Favicon file failed: $(tail -3 "$TMP/fp.err")"
+[[ "$(icon_of "$FP/.context/reports/p.html" 2>/dev/null)" == "$(cat "$FP/.context/icons/proj.svg")" ]] \
+  || fail "BL-1001: the project's Favicon file is not the page icon (file over text, project over account): $(icon_of "$FP/.context/reports/p.html" 2>/dev/null | head -c 120)"
+grep -q 'proj\.svg' "$FP/.context/reports/p.html" 2>/dev/null \
+  && fail "BL-1001: the page names the icon file instead of carrying it inline"
+grep -q 'WARNING' "$TMP/fp.err" && fail "BL-1001: a usable icon file printed a warning: $(cat "$TMP/fp.err")"
+# No project profile: the account's file, resolved against the account profile's directory.
+FN="$TMP/ficon-none"; mkdir -p "$FN/.context/reports"
+CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
+     --out "$FN/.context/reports/a.html" >/dev/null 2>&1
+[[ "$(icon_of "$FN/.context/reports/a.html" 2>/dev/null)" == "$(cat "$FACC/aidex/icons/acc.svg")" ]] \
+  || fail "BL-1001: a project with no profile did not take the account's Favicon file"
+# A project `Favicon:` text still beats the account's file: the project layer comes first.
+FT="$TMP/ficon-text"; mkdir -p "$FT/.context/profiles"
+printf -- '- Favicon: XY\n' > "$FT/.context/profiles/artifact.md"
+CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
+     --out "$FT/.context/reports/t.html" >/dev/null 2>&1
+icon_of "$FT/.context/reports/t.html" 2>/dev/null | grep -q '>XY</text>' \
+  || fail "BL-1001: the account's Favicon file beat the project's Favicon text"
+# --favicon beats every file.
+CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --favicon "ZZ" --in "$TMP/delta-body.html" \
+     --out "$FP/.context/reports/z.html" >/dev/null 2>&1
+icon_of "$FP/.context/reports/z.html" 2>/dev/null | grep -q '>ZZ</text>' \
+  || fail "BL-1001: --favicon did not win over the profile's Favicon file"
+# Missing file, then a file that is not an SVG: one warning naming it, the text icon.
+for bad in missing notsvg; do
+  FB="$TMP/ficon-$bad"; mkdir -p "$FB/.context/profiles"
+  [[ $bad == notsvg ]] && printf 'GIF89a not an svg\n' > "$FB/.context/profiles/icon.svg"
+  printf -- '- Favicon: XY\n- Favicon file: icon.svg\n' > "$FB/.context/profiles/artifact.md"
+  CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
+       --out "$FB/.context/reports/b.html" >/dev/null 2>"$TMP/fb.err" \
+    || fail "BL-1001: a $bad icon file aborted the wrap: $(tail -3 "$TMP/fb.err")"
+  icon_of "$FB/.context/reports/b.html" 2>/dev/null | grep -q '>XY</text>' \
+    || fail "BL-1001: a $bad icon file did not fall back to the profile's Favicon text"
+  [[ "$(grep -c 'WARNING.*icon\.svg' "$TMP/fb.err")" == 1 && "$(grep -c 'WARNING' "$TMP/fb.err")" == 1 ]] \
+    || fail "BL-1001: a $bad icon file did not print exactly one warning naming it: $(cat "$TMP/fb.err")"
+done
+
 # ---------- the shipped template documents the delta without BECOMING it ---
 # The delta is the only mechanism a project has to restyle anything, and the two
 # files a new project actually starts from are this template and the reference.

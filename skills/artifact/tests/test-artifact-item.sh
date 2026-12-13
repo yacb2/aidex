@@ -583,6 +583,24 @@ if [[ -n "$icon_before" && "$nextf" == *"--favicon"* ]] && eval "$nextf" >/dev/n
   ok "A-c34: the printed wrap command re-creates the page's favicon link byte for byte"
 else fail "A-c34: the re-wrap command loses or changes the favicon: $nextf / $(head -3 "$TMP/fav-put.out")"; fi
 
+# BL-1001: a page whose icon came from a profile `Favicon file:` keeps it through the
+# printed re-wrap command. The SVG may hold a <text> of its own; reading that back as
+# a --favicon would replace the designed icon with aidex's black letters.
+FI="$TMP/ficon"; mkdir -p "$FI/.context/profiles" "$FI/.context/reports"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#2A4FA0"/><text x="4" y="24">XY</text></svg>\n' \
+  > "$FI/.context/profiles/icon.svg"
+printf -- '- Favicon: QQ\n- Favicon file: icon.svg\n' > "$FI/.context/profiles/artifact.md"
+bash "$WRAP" --title "File icon" --lang en --in "$TMP/body.html" --out "$FI/.context/reports/fi.html" >/dev/null 2>&1 \
+  || fail "BL-1001: the file-icon page did not wrap"
+bash "$ITEM" get "$FI/.context/reports/fi.html" c1 | sed 's/asked better/asked even better/' > "$TMP/fi-c1.html"
+fi_before="$(grep -o '<link rel="icon"[^>]*>' "$FI/.context/reports/fi.html")"
+bash "$ITEM" put "$FI/.context/reports/fi.html" c1 "$TMP/fi-c1.html" >"$TMP/fi-put.out" 2>&1
+nextfi="$(sed -n 's/^next: //p' "$TMP/fi-put.out")"
+if [[ "$fi_before" == *base64* && -n "$nextfi" && "$nextfi" != *"--favicon"* ]] && eval "$nextfi" >/dev/null 2>&1 \
+   && [[ "$(grep -o '<link rel="icon"[^>]*>' "$FI/.context/reports/fi.html")" == "$fi_before" ]]; then
+  ok "BL-1001: the printed wrap command keeps a profile file icon byte for byte"
+else fail "BL-1001: the re-wrap command loses or replaces the file icon: $nextfi / ${fi_before:0:80}"; fi
+
 # A-c30: a markdown source nested past the list limit ends in one clean ERROR line, not a traceback.
 python3 -c "
 print('\n'.join('  ' * i + '- item %d' % i for i in range(60)))" > "$TMP/deep.md"

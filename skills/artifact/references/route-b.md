@@ -220,13 +220,14 @@ things from it:
 | In the profile | What it does |
 |---|---|
 | the first `css` fence inside a `## Delta` section | injected as a style block after the kit and before the page's own, so it overrides the kit |
-| `- Favicon: X` (1-8 plain characters, e.g. `GD`; `Favicon emoji:` also reads) | the document's icon; `--favicon` wins over it |
+| `- Favicon file: <path>` (an SVG, path relative to the profile file's directory) | the document's icon, inlined into the page as a base64 data URI, never linked; it wins over `Favicon:` in the same profile, `--favicon` wins over it. A missing, unreadable or non-SVG file prints one WARNING and the `Favicon:` text applies |
+| `- Favicon: X` (1-8 plain characters, e.g. `XY`; `Favicon emoji:` also reads) | the document's icon, drawn as text; `--favicon` wins over it |
 | `- language: es` | the document's `<html lang>`; `--lang` > this field > `en` |
 
 **The account profile fills what the project leaves out (BL-1000).**
 `${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/artifact-profile.md` has the same shape and is read
 field by field: its `## Delta` when the project declares none (no profile, no section, or
-a fence holding only comments, like the template's), its favicon when the project has
+a fence holding only comments, like the template's), its favicon (file or text) when the project has
 none. One file per Claude account gives every project of that account, new ones
 included, the account's accent and icon with no per-project edit. `language:` is not
 inherited: a project's language stays its own decision.

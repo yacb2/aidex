@@ -53,6 +53,11 @@ PROSE_LANG = re.compile(r"(?i)\b(espa[nñ]ol|spanish|neutral\s+latam|fran[cç]ai
 # LANG_FIELD and for the same reason: a value the wrapper can act on, not prose.
 FAVICON_FIELD = re.compile(r"^\s*[-*]?\s*favicon(?:\s+emoji)?\s*:\s*`?([^`\n]{1,8}?)`?\s*$",
                            re.M | re.I)
+# `- Favicon file: <path>` (BL-1001): a designed SVG, its path relative to the
+# profile file's own directory. Its own field rather than a second form of
+# `Favicon:`, which stays the drawn 1-8 characters and is the fallback.
+FAVICON_FILE_FIELD = re.compile(r"^\s*[-*]?\s*favicon\s+file\s*:\s*`?([^`\n]+?)`?\s*$",
+                                re.M | re.I)
 # The project's CSS delta over the kit: the first ```css fence inside a `## Delta`
 # SECTION. Scoped by section, not by "the first css fence in the file" and not by
 # a marker on the fence, because both of those are satisfied by the profile
@@ -528,20 +533,52 @@ def _favicon_in(text):
     return None if not value or value.startswith("{{") else value
 
 
+def _favicon_svg_in(text, where):
+    """The SVG a profile's `Favicon file:` names, read relative to the profile
+    `where`; None when it names none. A file that cannot be used warns once and
+    gives None, so the same profile's `Favicon:` text takes over (BL-1001)."""
+    m = FAVICON_FILE_FIELD.search(text or "")
+    if not m or m.group(1).strip().startswith("{{"):
+        return None
+    path = os.path.join(os.path.dirname(where), m.group(1).strip())
+    try:
+        svg = open(path, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError) as e:
+        why = f"cannot be read ({e.strerror or e.__class__.__name__})"
+    else:
+        if "<svg" in svg:
+            return svg
+        why = "is not an SVG"
+    print(f"WARNING: the Favicon file {path} named in {where} {why}; ignoring it, "
+          "the icon falls back to a Favicon: text.", file=sys.stderr)
+    return None
+
+
 def profile_favicon(ctx):
-    """The project's favicon, else the account profile's (BL-1000), else None.
+    """(text, svg) for the page icon: the project profile's, else the account
+    profile's (BL-1000), else (None, None). Inside one profile a `Favicon file:`
+    SVG beats the `Favicon:` text (BL-1001).
 
     Precedence mirrors `language:` — an explicit --favicon wins, this fills in.
     """
-    return (_favicon_in(_profile_text(ctx))
-            or _favicon_in(_read_profile(_account_profile_path())))
+    for where in (_profile_path(ctx), _account_profile_path()):
+        text = _read_profile(where)
+        svg = _favicon_svg_in(text, where) if text else None
+        if svg:
+            return None, svg
+        favicon = _favicon_in(text)
+        if favicon:
+            return favicon, None
+    return None, None
+
+
+def _profile_path(ctx):
+    return profiles.resolve_profile(ctx, "artifact") if ctx else None
 
 
 def _profile_text(ctx):
     """The artifact profile as text, or None. Shared by every profile reader."""
-    if not ctx:
-        return None
-    return _read_profile(profiles.resolve_profile(ctx, "artifact"))
+    return _read_profile(_profile_path(ctx))
 
 
 def _read_profile(path):
@@ -1397,8 +1434,9 @@ def main():
                                        round_meta(args.outfile, surface, closing),
                                        profile_delta(ctx), head_extra) if p)
     body = "\n".join(p for p in (body, kit_script()) if p)
+    favicon, favicon_svg = (args.favicon, None) if args.favicon else profile_favicon(ctx)
     doc = document(title, body, lang=lang,
-                   favicon=args.favicon or profile_favicon(ctx) or "",
+                   favicon=favicon or "", favicon_svg=favicon_svg or "",
                    head_extra=head_extra,
                    # Line 1, before the doctype like the boards' GENERATED line:
                    # what a Read of the page shows first (scn-edit-spec-page).

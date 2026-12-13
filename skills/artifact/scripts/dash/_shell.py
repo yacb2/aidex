@@ -15,6 +15,7 @@ Public surface:
   prio_rows(rows)                       -> priority-bar rows block
   esc(s)                                -> HTML-escape a value
 """
+import base64
 import os
 
 from datetime import datetime
@@ -198,8 +199,17 @@ _RESET = """<style>
 </style>"""
 
 
-def _favicon_link(favicon):
-    """Emoji -> inline SVG data URI. No external request, CSP-safe."""
+def _favicon_link(favicon, svg=""):
+    """Characters -> inline SVG data URI. No external request, CSP-safe.
+
+    `svg` is a designed icon (a profile's `Favicon file:`, BL-1001), inlined whole
+    so the page stays self-contained. It goes in base64, which is also how
+    artifact_item.wrap_hint tells it from a drawn one: it reads a percent-encoded
+    icon back as --favicon and leaves a base64 one to the profile it came from.
+    """
+    if svg:
+        data = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        return f'\n<link rel="icon" href="data:image/svg+xml;base64,{data}">'
     if not favicon:
         return ""
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
@@ -207,7 +217,8 @@ def _favicon_link(favicon):
     return f'\n<link rel="icon" href="data:image/svg+xml,{quote(svg)}">'
 
 
-def document(title, body, lang="en", favicon="", head_extra="", prelude=""):
+def document(title, body, lang="en", favicon="", head_extra="", prelude="",
+             favicon_svg=""):
     """Assemble a complete, self-contained HTML document.
 
     `prelude` goes before the doctype (dash puts its GENERATED contract comment
@@ -223,7 +234,7 @@ def document(title, body, lang="en", favicon="", head_extra="", prelude=""):
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{esc(title)}</title>"
-        f"{_favicon_link(favicon)}\n"
+        f"{_favicon_link(favicon, favicon_svg)}\n"
         f"{_RESET}\n"
         f"{head_extra}\n"
         "</head>\n"
