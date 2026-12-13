@@ -91,14 +91,20 @@ chrome_dump() {  # <outfile> <url> <seconds>
               --user-data-dir="$TMP/profile" --dump-dom "$2" > "$1" 2>/dev/null &
   CHROME_PID=$!
   local pid=$CHROME_PID i
-  for ((i = 0; i < 2 * $3; i++)); do
+  # Polled every 0.1 s, same budgets in seconds. What a coarse quantum wastes is the time
+  # between Chrome finishing and the next poll, half a quantum on average per dump: about
+  # 0.2 s x 68 dumps. Side by side at the same load (2026-12-13, load 56-175) the run went
+  # 516 -> 495 s with CPU 148 -> 153 s. Chrome works during the sleeps, so their sum (300 s)
+  # is not the waste; the 68 Chrome launches are the cost. 0.1 s and not 0.05: each poll
+  # forks `sleep` and `grep`.
+  for ((i = 0; i < 10 * $3; i++)); do
     kill -0 "$pid" 2>/dev/null || { wait "$pid" 2>/dev/null; CHROME_PID=""; return 0; }
     grep -q '</html>' "$1" 2>/dev/null && break
-    sleep 0.5
+    sleep 0.1
   done
-  for ((i = 0; i < 10; i++)); do            # grace: it may still exit cleanly
+  for ((i = 0; i < 50; i++)); do            # grace: it may still exit cleanly
     kill -0 "$pid" 2>/dev/null || { wait "$pid" 2>/dev/null; CHROME_PID=""; return 0; }
-    sleep 0.5
+    sleep 0.1
   done
   kill -TERM -- "-$pid" 2>/dev/null         # graceful: lets the profile flush
   for ((i = 0; i < 10; i++)); do
