@@ -63,7 +63,16 @@ module=""
 if [[ -n "${AIDEX_PLAYWRIGHT_DIR:-}" && -f "$AIDEX_PLAYWRIGHT_DIR/node_modules/playwright/package.json" ]]; then
   module="$AIDEX_PLAYWRIGHT_DIR/node_modules/playwright"
 else
-  global="$(npm root -g 2>/dev/null || true)"
+  # The global root is <prefix>/lib/node_modules, and the prefix is npm_config_prefix or the
+  # directory above node's bin. Trying that first skips `npm root -g`, a node process that
+  # took ~6 s of wall per page at load 50 (2026-12-13); npm answers only when it misses
+  # (a prefix set in .npmrc, a version-manager shim).
+  if [[ -n "${npm_config_prefix:-}" ]]; then
+    global="$npm_config_prefix/lib/node_modules"
+  else
+    global="$(dirname "$(dirname "$(command -v node)")")/lib/node_modules"
+  fi
+  [[ -f "$global/playwright/package.json" ]] || global="$(npm root -g 2>/dev/null || true)"
   [[ -n "$global" && -f "$global/playwright/package.json" ]] && module="$global/playwright"
 fi
 if [[ -z "$module" ]]; then

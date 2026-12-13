@@ -72,6 +72,19 @@ has_shot "$TMP/shots" clean \
   && ok "--shots writes clean-1280.png and clean-390.png" || bad "--shots did not write both screenshots"
 [[ "$(grep -c '^{' <<<"$out")" -eq 2 ]] && ok "one JSON line per width" || bad "expected 2 JSON lines: $out"
 
+# Playwright in the global root next to node: found without spawning npm (an npm on PATH
+# that only records its calls). Only where this machine installs it there.
+nroot="$(dirname "$(dirname "$(command -v node)")")/lib/node_modules"
+if [[ -f "$nroot/playwright/package.json" ]]; then
+  mkdir -p "$TMP/fakenpm"; printf '#!/bin/sh\necho called >> "%s/npm-calls"\nexit 1\n' "$TMP" > "$TMP/fakenpm/npm"
+  chmod +x "$TMP/fakenpm/npm"; rm -f "$TMP/npm-calls"
+  out="$(env -u AIDEX_PLAYWRIGHT_DIR -u npm_config_prefix PATH="$TMP/fakenpm:$PATH" bash "$PROBE" "$TMP/clean.html" 2>&1)"; rc=$?
+  [[ $rc -eq 0 && ! -e "$TMP/npm-calls" ]] && ok "Playwright next to node is found without spawning npm" \
+    || bad "next-to-node lookup: rc=$rc npm calls=$(wc -l < "$TMP/npm-calls" 2>/dev/null || echo 0): $out"
+else
+  echo "  note: Playwright is not in $nroot here; the no-npm lookup cell did not run"
+fi
+
 [[ "$(cat "$TMP/shots/.gitignore" 2>/dev/null)" == "*" ]] \
   && ok "--shots writes <dir>/.gitignore holding *" || bad "no self-ignoring .gitignore in the shots dir"
 printf 'keep\n' > "$TMP/shots/.gitignore"
