@@ -67,7 +67,8 @@ The request maps to one of the deterministic `.context/` boards: backlog board,
 plans progress, audit inventory, coverage matrix.
 
 Run the renderer — `${CLAUDE_PLUGIN_ROOT}/skills/artifact/scripts/render.sh <target>` — which is
-zero-token and idempotent, then open the output locally. Do not hand-generate what a
+zero-token and idempotent, then open the output with
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/artifact/scripts/open-page.sh" <output>.html`. Do not hand-generate what a
 renderer already produces.
 
 ---

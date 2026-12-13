@@ -67,6 +67,20 @@
 #     same file, plus stop_hook_active as a second guard). It never blocks twice.
 # Exempt: any event carrying agent_id (only the main session opens pages) and a page
 # under a temp dir (tests and evals wrap there). Fail open on any error.
+#   PostToolUseFailure (Bash): the call opened nothing (open-page.sh exits 3 when opening
+#     would leave the account profile, 1 or 2 on a bad argument), so the rows its PreToolUse
+#     appended go. Pre writes an "id\t<tool_use_id>" line before them (turn "id" matches no
+#     rule); the failure removes that line and its rows. A retry is then not a repeat and Stop
+#     still sees the page as never opened; a call Pre denied wrote nothing, so nothing else goes.
+#     PostToolUse rows (wrap && open) carry their own marker, so another call's failure keeps
+#     them. A command that opened the page and failed later (`open-page.sh P && grep -q x P`)
+#     loses its record too: harmless, the next open-page.sh of P is a reload.
+#
+# Commands are read as the shell would split them (command_segments): ; & | ( ) and newlines
+# separate commands only outside quotes; `#` comments, heredoc bodies and `$((...))` are not
+# commands; a redirection stays in its command but is no argument; env/command/nohup/exec/
+# time/sudo/!, assignments and then/do/else/{ in front of a command are skipped. A line with an
+# unbalanced quote is skipped, never the whole command.
 #
 # THE THIRD REFUSAL: A PAGE OUTSIDE THE KIT (owner decision 2026-10-06, LOOP-008 row
 # gallery-kit-parity). Boards, contact sheets and hand-written review pages were being
@@ -96,6 +110,20 @@
 # never build an HTML page from one for the owner). The recognizer is check_artifact.py's
 # KIT_STAMP (case-insensitive, any attribute order, optional quotes). `open -R`, `-t`
 # and `-e` (reveal in Finder, text editor) are not a browser view and skip the gate.
+#
+# THE PROFILE RULE, checked first (owner, 2026-12-13). Two Claude accounts, one Edge profile
+# each: a page or link must land in the profile of the account that opened it. Bare `open`
+# (and `tatami open`) hands it to whichever Edge profile was last active; open-page.sh picks
+# the profile from ${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/open-page-profiles.tsv. So a command
+# segment running `open` (any path spelling; a flag cluster holding R t e f or h is not a
+# browser view) or `tatami open` on an http(s) URL or a local .html/.htm (any case, file://
+# included, a #fragment or ?query ignored, existing or not) is denied with the exact open-page.sh
+# command, this plugin root's copy, naming a local page by its absolute path (against the
+# event cwd, moved by a literal `cd` in the same command) so the command runs as given. `--args`
+# is no way out: open-page.sh runs its own `open -na` and the hook never sees it. Other files
+# (images, PDFs, folders, apps) and other schemes pass. No agent_id exemption, no transcript
+# needed, fails open like the rest. Because of it, the per-turn and kit rules below only ever
+# see an .html through open-page.sh or a non-view `open` flag.
 
 command -v python3 >/dev/null 2>&1 || exit 0
 
@@ -209,12 +237,126 @@ def in_temp_dir(path):
                real.startswith(os.path.realpath(r) + os.sep) for r in roots)
 
 
+PUNCT = ";&|()<>\n"
+REDIRECTS = ("<", ">", ">>", "<<", "<<<", ">&", "<&", "&>", "&>>", ">|", "<>")
+HEREDOC = re.compile(r"<<(-?)[ \t]*\\?([\x27\"]?)([^\s;&|()<>\x27\"\\]+)\2")  # <<\EOF quotes the word too
+
+
+def shell_text(command):
+    """`command` without what the shell never runs: `#` comments (a `#` starting a word,
+    outside quotes, to the end of the line) and heredoc bodies. Quotes and `$((...))` are
+    copied as they are, so a `<<` or a `#` inside them is text."""
+    out, i, n, quote, bodies = [], 0, len(command), None, []
+    while i < n:
+        c = command[i]
+        if quote:
+            if c == "\\" and quote == "\"":
+                out.append(command[i:i + 2])
+                i += 2
+                continue
+            quote = None if c == quote else quote
+        elif c in "\x27\"":
+            quote = c
+        elif c == "\\":
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        elif c == "#" and (not out or out[-1][-1:] in " \t\n;&|()<>"):
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
+        elif command.startswith("$((", i):
+            j = command.find("))", i)
+            j = n if j < 0 else j + 2
+            out.append(command[i:j])
+            i = j
+            continue
+        elif command.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif HEREDOC.match(command, i):
+            m = HEREDOC.match(command, i)
+            bodies.append((m.group(1), m.group(3)))
+            out.append(m.group(0))
+            i = m.end()
+            continue
+        elif c == "\n" and bodies:
+            out.append(c)
+            i += 1
+            for dash, delim in bodies:
+                while i < n:
+                    eol = command.find("\n", i)
+                    eol = n if eol < 0 else eol
+                    line, i = command[i:eol], eol + 1
+                    if (line.lstrip("\t") if dash else line) == delim:
+                        break
+            bodies = []
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def command_segments(command):
+    """The simple commands of `command`, as token lists. Split on ; & | ( ) and newlines
+    OUTSIDE quotes only, so a commit message or an echo that mentions `open` is text. Comments
+    and heredoc bodies are dropped (shell_text); a redirection and its target stay in their
+    command but are not arguments. A line the lexer cannot read (an unbalanced quote) is
+    skipped, never the whole command."""
+    text = shell_text(command)
+    try:
+        tokens = lex(text)
+    except ValueError:
+        tokens = []
+        for line in text.split("\n"):
+            try:
+                tokens += lex(line) + ["\n"]
+            except ValueError:
+                continue
+    segments, cur, redirect = [], [], False
+    for t in tokens:
+        if redirect:
+            redirect = False
+        elif t in REDIRECTS:
+            redirect = True
+        elif t and all(c in PUNCT for c in t):
+            segments, cur = segments + [cur], []
+        else:
+            cur.append(t)
+    return [seg for seg in segments + [cur] if seg]
+
+
+def lex(text):
+    lx = shlex.shlex(text, posix=True, punctuation_chars=PUNCT)
+    lx.whitespace, lx.whitespace_split, lx.commenters = " \t\r", True, ""
+    return list(lx)
+
+
+def strip_prefix(tokens):
+    """The command a segment runs: assignments, `then`/`do`/`else`/`{`/`!` and the wrappers
+    env, command, nohup, exec, time, sudo (with their own flags; -u and -g take a value) are
+    not it."""
+    wrapped = False
+    while tokens:
+        t = tokens[0]
+        if wrapped and t in ("-u", "-g"):
+            tokens = tokens[2:]
+        elif re.match(r"[A-Za-z_][A-Za-z0-9_]*=", t) or t in ("then", "do", "else", "{", "!") \
+                or (wrapped and t.startswith("-")):
+            tokens = tokens[1:]
+        elif t in ("env", "command", "nohup", "exec", "time", "sudo"):
+            tokens, wrapped = tokens[1:], True
+        else:
+            return tokens
+    return tokens
+
+
 def open_args(tokens):
     """The arguments of an `open` or an `open-page.sh` command, else None. Leading
-    `NAME=value` assignments are skipped; the script may be run through any shell
-    (`bash`, `/bin/zsh -e`, ...) or directly."""
-    while tokens and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
-        tokens = tokens[1:]
+    assignments and wrappers are skipped (strip_prefix); the script may be run through any
+    shell (`bash`, `/bin/zsh -e`, ...) or directly."""
+    tokens = strip_prefix(tokens)
     if not tokens:
         return None, False
 
@@ -234,17 +376,55 @@ def open_args(tokens):
     return None, False
 
 
+def page_target(arg, cwd):
+    """The shell word open-page.sh should be given for one `open` argument: an http(s) URL
+    as is; a local .html/.htm (any case; file://, #fragment and ?query stripped unless the
+    literal name is the page) as an absolute path, against `cwd` when it is known; one that
+    names a variable other than HOME as typed, for the shell to expand; else None."""
+    if arg.lower().startswith(("http://", "https://")):
+        return shlex.quote(arg)
+    local = re.split(r"[#?]", arg, maxsplit=1)[0]
+    if local.lower().startswith("file://"):
+        local = unquote(local[len("file://"):])
+        local = local[len("localhost"):] if local.startswith("localhost/") else local
+    if not local.lower().endswith((".html", ".htm")):
+        if not arg.lower().endswith((".html", ".htm")):
+            return None
+        local = arg
+    for var in ("$HOME", "${HOME}"):
+        if local.startswith(var + "/"):
+            local = "~" + local[len(var):]
+    if "$" in local:
+        return "\"%s\"" % local   # the shell expands it; the quotes keep a space in one word
+    local = os.path.expanduser(local)
+    return shlex.quote(os.path.normpath(os.path.join(cwd, local)) if cwd else local)
+
+
+def profile_bypass(tokens, cwd):
+    """The open-page.sh argument for a segment that runs bare `open` or `tatami open` on an
+    http(s) URL or a local page, existing or not; else None. A flag cluster holding R, t, e, f
+    or h (reveal, text editor, stdin, header) is not a browser view."""
+    tokens = strip_prefix(tokens)
+    cmd = os.path.basename(tokens[0]) if tokens else ""
+    if cmd == "open":
+        args = tokens[1:]
+    elif cmd == "tatami" and tokens[1:2] == ["open"]:
+        args = tokens[2:]
+    else:
+        return None
+    if any(a[:1] == "-" and a[1:2] != "-" and set(a[1:]) & set("Rtefh") for a in args):
+        return None
+    for a in args:
+        page = page_target(a, cwd)
+        if page:
+            return page
+    return None
+
+
 def open_paths(command):
     """Every path an `open` segment of `command` names, in all its spellings."""
-    segments = [command]
-    for sep in ["\n", ";", "&&", "||", "|", "&"]:
-        segments = [piece for seg in segments for piece in seg.split(sep)]
     found = []
-    for seg in segments:
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            continue
+    for tokens in command_segments(command):
         args, _ = open_args(tokens)
         if args is None:
             continue
@@ -261,15 +441,8 @@ def open_paths(command):
 
 def wrapped_outs(command, cwd):
     """The --out paths of the final `wrap-report.sh` invocations in `command`."""
-    segments = [command]
-    for sep in ["\n", ";", "&&", "||", "|", "&"]:
-        segments = [piece for seg in segments for piece in seg.split(sep)]
     outs = []
-    for seg in segments:
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            continue
+    for tokens in command_segments(command):
         idx = [i for i, t in enumerate(tokens)
                if t == "wrap-report.sh" or t.endswith("/wrap-report.sh")]
         if not idx or "--building" in tokens or "--done" in tokens:
@@ -284,6 +457,23 @@ def wrapped_outs(command, cwd):
         if out:
             outs.append(os.path.abspath(os.path.join(cwd, os.path.expanduser(out))))
     return outs
+
+
+def drop_failed_open(data):
+    """PostToolUseFailure: the call opened nothing (open-page.sh exit 3, 1 or 2), so the rows
+    its PreToolUse recorded go: a retry is not a repeat and Stop does not count it. Rows are
+    found by the call tool_use_id; a call Pre denied wrote none, so nothing else is dropped."""
+    tid = data["tool_use_id"]
+    _, state, _ = state_files(data)
+    with open(state) as fh:
+        lines = fh.readlines()
+    marks = [i for i, line in enumerate(lines) if line.startswith("id\t")]
+    for n, i in enumerate(marks):
+        if lines[i].rstrip("\n") == "id\t" + tid:
+            end = marks[n + 1] if n + 1 < len(marks) else len(lines)
+            with open(state, "w") as fh:
+                fh.writelines(lines[:i] + lines[end:])
+            return
 
 
 def wrap_events(data):
@@ -315,6 +505,7 @@ def wrap_events(data):
                     fh.write("%d\t%s\n" % (turn, p))
             if opened:
                 with open(opens, "a") as fh:
+                    fh.write("id\t%s\n" % data.get("tool_use_id"))   # its own: see drop_failed_open
                     for p in dict.fromkeys(opened):
                         # the wrap has run, so P exists: record its mtime like Pre does
                         fh.write("%d\t%s\t%r\n" % (turn, p, os.path.getmtime(p)))
@@ -371,6 +562,13 @@ if data.get("hook_event_name") in ("PostToolUse", "Stop"):
         pass
     sys.exit(0)
 
+if data.get("hook_event_name") == "PostToolUseFailure":
+    try:
+        drop_failed_open(data)
+    except Exception:
+        pass
+    sys.exit(0)
+
 try:
     if data.get("tool_name") != "Bash":
         sys.exit(0)
@@ -379,26 +577,35 @@ try:
     if "open" not in command:
         sys.exit(0)
 
-    # Every place a new command can start. `open` anywhere else is an argument.
-    seps = ["\n", ";", "&&", "||", "|", "&"]
-    segments = [command]
-    for sep in seps:
-        nxt = []
-        for seg in segments:
-            nxt.extend(seg.split(sep))
-        segments = nxt
+    # Every place a new command can start, outside quotes and heredoc bodies.
+    segments = command_segments(command)
+
+    # THE PROFILE RULE (see the header): a page or web link through bare `open` / `tatami open`.
+    # A literal `cd` before it moves the directory a relative page resolves against.
+    cwd = os.getcwd()
+    for tokens in segments:
+        head = strip_prefix(tokens)
+        if head[:1] == ["cd"]:
+            to = head[1] if len(head) > 1 else "~"
+            cwd = None if cwd is None or to.startswith("-") or "$" in to \
+                else os.path.normpath(os.path.join(cwd, os.path.expanduser(to)))
+        page = profile_bypass(tokens, cwd)
+        if page:
+            script = os.path.join(ROOT, "skills", "artifact", "scripts", "open-page.sh")
+            out({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason":
+                    "Pages and web links open through open-page.sh, which picks the Edge "
+                    "profile of this account (bare open lands in the last-active one): "
+                    "bash \"%s\" %s" % (script, page)}})
+            sys.exit(0)
 
     targets = []
     no_gate = set()
     hits = []
     via_script = set()   # only to word the refusal; every rule treats both alike
-    for seg in segments:
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            continue
-        if not tokens:
-            continue
+    for tokens in segments:
         args, is_script = open_args(tokens)
         if args is None:
             continue
@@ -602,6 +809,8 @@ try:
 
     os.makedirs(state_dir, exist_ok=True)
     with open(state, "a") as fh:
+        # Read by turn "id", which no rule matches; drop_failed_open finds this call by it.
+        fh.write("id\t%s\n" % data.get("tool_use_id"))
         for p in targets:
             fh.write("%d\t%s\t%r\n" % (turn, p, os.path.getmtime(p)))
     if stale_msg:

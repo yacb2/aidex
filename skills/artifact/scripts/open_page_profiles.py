@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """open_page_profiles.py — Edge profile routing for open-page.sh (stdlib only, read-only).
 
-  choose <abs-path>      stdout: the profile directory the config maps this page to, else nothing.
+  choose <abs-path|url>  stdout: the profile directory the config maps this page to, else nothing.
                          Config: ${CLAUDE_CONFIG_DIR:-~/.claude}/aidex/open-page-profiles.tsv, lines
                          `<path prefix><TAB><profile dir>`, `~` expanded, `#` comments; the longest
-                         prefix (whole path components) wins.
+                         prefix (whole path components) wins. A `/` line is the catch-all, and the
+                         only line an http(s) URL matches: each account keeps one in its own config
+                         dir, so the account picks the profile of every link and unmapped page.
   windows <profile>      stdin: `window id|tab|URL` rows; stdout: the ids of the windows that belong
                          to that profile, one line per tab row, front to back. A window id found in
                          the newest two Sessions/Session_* files of two profiles is ambiguous: unmapped.
 A profile is valid only as an exact entry of the user-data dir (a trailing `/` is stripped).
-                         Exit 1 when the sessions cannot be read (the caller then ignores profiles).
+                         Exit 1 when the sessions cannot be read (the caller: no window of it).
 Edge user-data dir: ${AIDEX_EDGE_USER_DATA:-~/Library/Application Support/Microsoft Edge}.
 """
 import glob, os, struct, sys
@@ -40,7 +42,11 @@ def choose(page):
         if not prefix or not profile:
             continue
         prefix = os.path.realpath(os.path.expanduser(prefix)).rstrip("/")
-        if (page == prefix or page.startswith(prefix + "/")) and len(prefix) > best_len:
+        if page.lower().startswith(("http://", "https://")):
+            hit = prefix == ""   # a URL has no path prefix: only the catch-all
+        else:
+            hit = page == prefix or page.startswith(prefix + "/")
+        if hit and len(prefix) > best_len:
             best, best_len = profile, len(prefix)
     return valid(best) if best else ""
 

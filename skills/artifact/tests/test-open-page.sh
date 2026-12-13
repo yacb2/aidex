@@ -49,6 +49,7 @@ cat > "$STUBS/osascript" <<'S'
 #!/bin/sh
 echo "$@" >> "$TMP_LOG/osa.calls"; cat >> "$TMP_LOG/osa.script"
 [ "${STUB_OSA_FAIL:-}" = 1 ] && exit 1
+n=$(wc -l < "$TMP_LOG/osa.calls"); [ $n -le "${STUB_OSA_FAIL_N:-0}" ] && exit 1   # the first N calls fail
 case "$2" in
   list) printf '%s' "${STUB_ROWS:-}" ;;
   *) echo "${STUB_ACT_OUT:-$([ "$2" = reload ] && echo reloaded || echo opened)}" ;;
@@ -57,6 +58,10 @@ S
 cat > "$STUBS/pgrep" <<'S'
 #!/bin/sh
 [ "${STUB_RUNNING:-1}" = 1 ]
+S
+cat > "$STUBS/sleep" <<'S'
+#!/bin/sh
+echo "$@" >> "$TMP_LOG/sleep.args"
 S
 cat > "$STUBS/uname" <<'S'
 #!/bin/sh
@@ -89,7 +94,7 @@ PY
 run() {
   mkhome "$1"; shift
   rm -rf "$TMP/log"; mkdir "$TMP/log"
-  OUT="$(env HOME="$TMP/home" TMP_LOG="$TMP/log" PATH="$STUBS:$PATH" AIDEX_OPEN="$STUBS/opener" "$@" 2>&1)"; RC=$?
+  OUT="$(env HOME="$TMP/home" TMP_LOG="$TMP/log" PATH="$STUBS:$PATH" AIDEX_OPEN="$STUBS/opener" AIDEX_OSA_RETRY_DELAY=0 "$@" 2>&1)"; RC=$?
 }
 osa_ran()    { [ -s "$TMP/log/osa.calls" ]; }
 opener_ran() { [ -s "$TMP/log/opener.args" ]; }
@@ -125,7 +130,8 @@ run $EDGE STUB_RUNNING=0 bash "$SCRIPT" "$PAGE"
 [ "$RC" = 0 ] && opener_ran && ! osa_ran && ok "Edge not running: fallback" || bad "not running: rc=$RC"
 
 run $EDGE STUB_OSA_FAIL=1 bash "$SCRIPT" "$PAGE"
-[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "osascript fails: fallback" || bad "osa fail: rc=$RC out=$OUT"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && [ "$(cat "$TMP/log/osa.calls")" = "- list" ] \
+  && ok "osascript fails, no profile: fallback after one list call" || bad "osa fail: rc=$RC out=$OUT calls=$(cat "$TMP/log/osa.calls")"
 
 run $EDGE STUB_ROWS="" STUB_ACT_OUT=garbage bash "$SCRIPT" "$PAGE"
 [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "unexpected osascript output: fallback" || bad "garbage: rc=$RC out=$OUT"
@@ -180,6 +186,10 @@ NA_P2="-na Microsoft Edge --args --profile-directory=P2 $URL"
 ROWS_P1="101|1|$URL"$'\n'
 ROWS_P2="202|1|$URL"$'\n'
 LIST_ONLY="- list;"
+# not_opened: exit 3, the profile-protecting message, no plain opener (a chosen profile is never dropped).
+not_opened() {
+  [ "$RC" = 3 ] && [[ "$OUT" == "open-page.sh: "*"; $REAL was not opened, so it cannot land in another profile (P2). Try again in a moment." ]] && ! opener_ran
+}
 
 mkprofiles; mkcfg ""
 prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
@@ -202,26 +212,41 @@ mkprofiles nop2win
 prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
 [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && ! grep -q addto "$TMP/log/osa.calls" && ! opener_ran && [ "$(open_na)" = "$NA_P2" ] \
   && ok "profiles: no P2 window: open -na with --profile-directory" || bad "no window: $OUT / $(open_na)"
-prun STUB_NOP=1 STUB_OPEN_NA_FAIL=1 STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
-[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: open -na fails: the old fallback runs" || bad "na fail: rc=$RC $OUT"
+prun STUB_OPEN_NA_FAIL=1 STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
+not_opened && [[ "$OUT" == "open-page.sh: Edge did not open a new window;"* ]] && [ "$(open_na)" = "$NA_P2" ] && ok "profiles: open -na fails with Edge running: exit 3, no plain opener" || bad "na fail: rc=$RC $OUT"
 
 mkprofiles
 prun STUB_RUNNING=0 bash "$SCRIPT" "$PAGE"
 [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(open_na)" = "$NA_P2" ] && ! opener_ran \
   && ok "profiles: Edge not running with a mapped page: open -na with the profile, plain opener not run" || bad "not running: rc=$RC $OUT / $(open_na)"
 prun STUB_RUNNING=0 STUB_OPEN_NA_FAIL=1 bash "$SCRIPT" "$PAGE"
-[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ok "profiles: Edge not running and open -na fails: the old fallback runs" || bad "not running na fail: rc=$RC $OUT"
+not_opened && [ "$(open_na)" = "$NA_P2" ] && ok "profiles: Edge not running and open -na fails: exit 3, no plain opener" || bad "not running na fail: rc=$RC $OUT"
 
 # BL-998: Edge running but not answering AppleScript (busy). A second instance started with
 # `open -n` on the same user-data dir got the running Edge SIGKILLed (2026-12-12, twice).
-# Any osascript failure while Edge runs goes to the plain opener, never to `open -n`.
-no_second_edge() {
-  [ "$RC" = 0 ] && [ "$OUT" = "opened $REAL" ] && opener_ran && ! [ -s "$TMP/log/open.args" ] \
-    && ok "profiles: Edge running, $1: plain opener, no second Edge instance" || bad "BL-998 $1: rc=$RC out=$OUT open: $(open_na)"
+# With a chosen profile the plain opener is never the way out either (it lands in the
+# last-active profile): the list is tried three times, then exit 3 with nothing opened.
+no_second_edge() { # $1 label, $2 the reason the message must start with
+  not_opened && [[ "$OUT" == "open-page.sh: $2"* ]] && ! [ -s "$TMP/log/open.args" ] \
+    && ok "profiles: Edge running, $1: exit 3, no plain opener, no second Edge instance" || bad "BL-998 $1: rc=$RC out=$OUT open: $(open_na)"
 }
-prun STUB_OSA_FAIL=1 bash "$SCRIPT" "$PAGE";                                      no_second_edge "list fails"
-prun STUB_ROWS="$ROWS_P2" STUB_ACT_OUT=" " bash "$SCRIPT" "$PAGE";                no_second_edge "reload returns nothing"
-prun STUB_ROWS=$'101|1|x\n202|1|x\n' STUB_ACT_OUT=garbage bash "$SCRIPT" "$PAGE"; no_second_edge "addto returns garbage"
+prun STUB_OSA_FAIL=1 bash "$SCRIPT" "$PAGE";                                      no_second_edge "list fails" "Edge is not answering AppleScript (busy, or Automation permission missing for this terminal);"
+[ "$OUT" = "open-page.sh: Edge is not answering AppleScript (busy, or Automation permission missing for this terminal); $REAL was not opened, so it cannot land in another profile (P2). Try again in a moment." ] \
+  && [ "$(osa_calls)" = "$LIST_ONLY$LIST_ONLY$LIST_ONLY" ] && [ "$(tr '\n' ' ' < "$TMP/log/sleep.args")" = "0 0 " ] \
+  && ok "profiles: list fails: three tries AIDEX_OSA_RETRY_DELAY apart, then the not-answering message" || bad "list x3: $OUT / $(osa_calls) / sleeps: $(cat "$TMP/log/sleep.args" 2>/dev/null)"
+prun STUB_OSA_FAIL_N=2 STUB_ROWS="$ROWS_P2" bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY$LIST_ONLY$LIST_ONLY- reload 202 1;" ] \
+  && ok "profiles: list fails twice, the third try answers: reloaded in P2" || bad "retry: rc=$RC $OUT / $(osa_calls)"
+prun STUB_ROWS="$ROWS_P2" STUB_ACT_OUT=" " bash "$SCRIPT" "$PAGE";                no_second_edge "reload returns nothing" "Edge did not confirm the tab"
+prun STUB_ROWS=$'101|1|x\n202|1|x\n' STUB_ACT_OUT=garbage bash "$SCRIPT" "$PAGE"; no_second_edge "addto returns garbage" "Edge did not confirm the tab"
+
+# The window mapping fails (Edge rotates Session_* files: one vanishes between glob and
+# getmtime): the profile has no known window, so a new P2 window; never a P1 tab, never the front one.
+ln -s "$EDGEDATA/P2/Sessions/gone" "$EDGEDATA/P2/Sessions/Session_2"
+prun STUB_ROWS="$ROWS_P1"$'202|1|x\n' bash "$SCRIPT" "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (new window, profile P2)" ] && [ "$(osa_calls)" = "$LIST_ONLY" ] && [ "$(open_na)" = "$NA_P2" ] && ! opener_ran \
+  && ok "profiles: the window mapping fails: a new P2 window, never a P1 tab nor the front window" || bad "mapping fails: rc=$RC $OUT / $(osa_calls) / $(open_na)"
+rm "$EDGEDATA/P2/Sessions/Session_2"
 
 mkprofiles 14:202 14:101
 prun STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
@@ -276,6 +301,46 @@ prun STUB_ROWS="$ROWS_P2"$'101|1|x\n' bash "$SCRIPT" "$PAGE"
 mkcfg "$PDIR\tP2\n"
 run com.google.chrome CLAUDE_CONFIG_DIR="$CFG" AIDEX_EDGE_USER_DATA="$EDGEDATA" STUB_ROWS="$ROWS_P1" bash "$SCRIPT" "$PAGE"
 [ "$OUT" = "reloaded $REAL" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] && ! [ -s "$TMP/log/open.args" ] && ok "profiles: Chrome ignores the mapping, silently" || bad "chrome map: $OUT $(osa_calls)"
+
+# --- a web link (http/https): the browser URL is the argument as given; only the `/` catch-all
+# line picks its profile, so each account's catch-all sends its links to its own Edge profile ---
+WEB="https://example.com/a?b=1"
+mkprofiles; mkcfg "$PDIR\tP2\n/\tP1\n"
+prun STUB_ROWS="202|1|$WEB"$'\n'"101|1|$WEB#top"$'\n' bash "$SCRIPT" "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "reloaded $WEB" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 1;" ] \
+  && ok "url: the catch-all profile's tab showing the link is reloaded; a path-prefix line never matches a URL" || bad "url reload: rc=$RC $OUT / $(osa_calls)"
+prun STUB_ROWS=$'202|1|x\n101|1|y\n' bash "$SCRIPT" "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $WEB" ] && [ "$(osa_calls)" = "$LIST_ONLY- addto 101 $WEB;" ] \
+  && ok "url: no tab shows it: a new tab in the catch-all profile's window" || bad "url addto: rc=$RC $OUT / $(osa_calls)"
+prun STUB_OSA_FAIL=1 bash "$SCRIPT" "$WEB"
+[ "$RC" = 3 ] && [ "$OUT" = "open-page.sh: Edge is not answering AppleScript (busy, or Automation permission missing for this terminal); $WEB was not opened, so it cannot land in another profile (P1). Try again in a moment." ] && ! opener_ran \
+  && ok "url: Edge not answering: exit 3 naming the link" || bad "url not answering: rc=$RC $OUT"
+mkcfg "$PDIR\tP2\n"
+prun STUB_ROWS=$'202|1|x\n' bash "$SCRIPT" "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $WEB" ] && [ "$(osa_calls)" = "$LIST_ONLY- add $WEB;" ] \
+  && ok "url: no catch-all line: no profile, the front-window tab as before" || bad "url no catch-all: rc=$RC $OUT / $(osa_calls)"
+mkcfg "/\tP2\n"
+prun STUB_RUNNING=0 bash "$SCRIPT" "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $WEB (new window, profile P2)" ] && [ "$(open_na)" = "-na Microsoft Edge --args --profile-directory=P2 $WEB" ] && ! opener_ran \
+  && ok "url: Edge not running: open -na with the catch-all profile" || bad "url not running: rc=$RC $OUT / $(open_na)"
+prun STUB_RUNNING=0 bash "$SCRIPT" HTTPS://EXAMPLE.COM/x
+[ "$(open_na)" = "-na Microsoft Edge --args --profile-directory=P2 HTTPS://EXAMPLE.COM/x" ] && ok "url: an upper-case scheme is a URL for the catch-all too" || bad "url upper: $OUT / $(open_na)"
+for u in http://example.com/ HTTPS://EXAMPLE.COM/x; do
+  run com.apple.safari bash "$SCRIPT" "$u"
+  [ "$RC" = 0 ] && [ "$OUT" = "opened $u" ] && [ "$(cat "$TMP/log/opener.args")" = "$u" ] \
+    && ok "url: '$u' goes to the plain opener as given (other browser)" || bad "url $u: rc=$RC $OUT"
+done
+for u in linear://issue/1 mailto:a@b.c httpx://example.com https:/x; do
+  run $EDGE bash "$SCRIPT" "$u"
+  [ "$RC" = 2 ] && ! osa_ran && ! opener_ran && ok "url: '$u' is a usage error" || bad "scheme $u: rc=$RC $OUT"
+done
+
+# A URL never takes the archive fallback, even when a relative `https:/<host>/reports/_archive/`
+# copy exists under the cwd: the link is opened as given.
+mkdir -p "$TMP/cwd/https:/example.com/reports/_archive" && echo '<p>a</p>' > "$TMP/cwd/https:/example.com/reports/_archive/r.html"
+run com.apple.safari bash -c 'cd "$1" && bash "$2" https://example.com/reports/r.html' _ "$TMP/cwd" "$SCRIPT"
+[ "$RC" = 0 ] && [ "$OUT" = "opened https://example.com/reports/r.html" ] && [ "$(cat "$TMP/log/opener.args")" = "https://example.com/reports/r.html" ] \
+  && ok "url: no archive fallback for a link" || bad "url archive: rc=$RC $OUT"
 
 # Live cell, opt-in: the real `list` against a running Edge. A stub cannot see a name clash
 # with the browser's own dictionary (`mode` once resolved to an Edge property and the list

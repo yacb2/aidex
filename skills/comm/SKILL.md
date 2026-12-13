@@ -217,7 +217,9 @@ lists, pipe tables, one fenced block), then run (keep the spec inside the commun
 python3 "${CLAUDE_SKILL_DIR}/scripts/email-draft.py" <spec.md> [--out <dir>]
 ```
 
-It writes `<spec>.html` and `<spec>.txt` and prints both paths; open the HTML once. The page
+It writes `<spec>.html` and `<spec>.txt` and prints both paths; open the HTML once, with
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/artifact/scripts/open-page.sh" <spec>.html` (it picks this account's Edge
+profile; a bare `open` is refused by `hooks/artifact-open-once.sh`). The page
 shows Asunto / Para / CC on top, each with its own Copiar button, and the body below with one
 Copiar correo button at its top-right corner. The page is a centered column (max-width) but the
 body is inline-styled HTML only (no classes, scripts, stylesheets, width of any kind), so the

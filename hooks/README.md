@@ -179,8 +179,17 @@ table and the Bash command table (with the eval's verbatim commands, in
 
 ## artifact-open-once.sh — one open per page per user turn, the build lock, and the kit gate (PreToolUse/Bash)
 
-Three rules, all deterministic, per PAGE. The hook's own header carries the full
-reasoning; this is the map.
+Four rules, all deterministic. The hook's own header carries the full reasoning; this
+is the map.
+
+0. **Pages and links through open-page.sh** (2026-12-13, checked first). Bare `open`
+   (any path spelling, any flag but `-R -t -e -f -h`) or `tatami open` of an http(s) URL
+   or a local `.html`/`.htm` lands in whichever Edge profile was last active, so it is
+   refused with the exact `open-page.sh` command (a local page by its absolute path), which
+   picks this account's profile. Subagents too, `--args` included; images, PDFs, folders,
+   other schemes, and `open` inside quotes or a heredoc body pass. A call that fails
+   (PostToolUseFailure: `open-page.sh` exit 3 = not opened to protect the profile) drops what
+   its PreToolUse recorded, so the retry is not a repeat and Stop does not count it.
 
 1. **Once per user turn** (BL-294, 2026-09-01). A path already `open`ed since the last
    thing the user said is refused. Per turn and never per session, because a
@@ -201,7 +210,8 @@ reasoning; this is the map.
    `<meta name="artifact-kit"` (same recognizer as `check_artifact.py` KIT_STAMP) is
    refused, naming the `/aidex:artifact` spec route and `::: gallery rows=`. Applies to
    subagents too; `open -R/-t/-e`, other folders (communications, proofs, skills), URLs
-   and non-html pass.
+   and non-html pass. Since rule 0, rules 1-3 see a page only through `open-page.sh` or
+   a non-view `open` flag.
 
 The second rule exists because a delegated artifact agent writes its final `--out`
 path two or three times mid-run (16 of 37 runs), and an intermediate wrap can PASS
@@ -233,7 +243,7 @@ hook decides as `systemMessage`; it is never an answer of its own. Printing it
 separately and falling through wrote two objects on stdout, which parse as neither —
 and the verdict in the second one was lost.
 
-**Tests:** `python3 test-artifact-open-once.py` — 151 checks, self-contained. The refusal
+**Tests:** `python3 test-artifact-open-once.py` — 401 checks, self-contained. The refusal
 cells are the cheap half; the allow cells are the point (consultation loop, a different
 page, a URL, a non-`open` command, a stale lock, and five fail-open paths). The
 producing half of the lock is `skills/artifact/tests/test-build-lock.sh`.
