@@ -54,7 +54,7 @@ v=opened; [ "$2" = reload ] && v=reloaded
 # STUB_RAISE_THROWS: the tab is made, then raising it throws. Only an `on error` that returns
 # `<verb> unraised` still answers; uncaught, osascript prints nothing and exits 1.
 if [ "$2" != list ] && [ "${STUB_RAISE_THROWS:-}" = 1 ]; then
-  printf '%s\n' "$s" | grep -qF "return \"$v unraised\"" && { echo "$v unraised"; exit 0; }
+  case "$s" in *"return \"$v unraised\""*) echo "$v unraised"; exit 0 ;; esac
   exit 1
 fi
 case "$2" in
