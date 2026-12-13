@@ -55,7 +55,18 @@ const dlgState = () => page.evaluate(() => {
     btn: (() => { const cs = (el) => getComputedStyle(el).backgroundColor;
       return { prev: cs(dlg.querySelector('.kit-zoom-prev')), close: cs(dlg.querySelector('.kit-zoom-close')) }; })(),  };
 });
-const closeDlg = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(100); };
+// Esc closes the dialog at once and the browser hands the focus back to what
+// held it before showModal(); the kit's own focus return runs in the `close`
+// event, which the engine queues (over 100 ms late under load). So wait for that
+// event: a listener added here runs after the kit's, which was added at load.
+const closeDlg = async () => {
+  await page.evaluate(() => { const d = document.querySelector('dialog.kit-zoom');
+    window.__zoomClosed = !d || !d.open;
+    if (!window.__zoomClosed) d.addEventListener('close', () => { window.__zoomClosed = true; }, { once: true }); });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__zoomClosed).catch(() => {});
+  await page.waitForTimeout(100);
+};
 
 async function run(width) {
   await page.setViewportSize({ width, height: 900 });
