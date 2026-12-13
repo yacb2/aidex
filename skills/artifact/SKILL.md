@@ -60,6 +60,8 @@ gallery rows: `scripts/gallery-items.sh` turns the project's rows JSON into item
 before the wrap, `scripts/gallery-reply.sh` parses the pasted reply back (`--rows <rows.json>` when a row is an alternatives or a states row)
 (read `references/gallery-rows.md` before building or editing a gallery row).
 
+**Stale session (BL-978):** a session keeps the plugin root it started with; `wrap-report.sh` prints one stderr `WARN` naming both versions and `/restart` when the profile's `installed_plugins.json` lists a newer aidex, and never refuses the build.
+
 **On receiving a consultation reply — a paste, or the reader's own chat text,
 saved the same way — run `scripts/save-reply.sh <page.html> [<reply-file>|-]`
 FIRST, before briefing the rewrite.** It saves the reply and a snapshot of the

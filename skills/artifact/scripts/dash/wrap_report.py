@@ -15,6 +15,7 @@ page's own rules sit after the minimal reset and win; everything else stays in
 import argparse
 import datetime
 import html
+import json
 from html.parser import HTMLParser
 import os
 import re
@@ -1262,6 +1263,44 @@ def end_build(argv):
     return 0
 
 
+def _vkey(v):
+    """Numeric version key, or None when `v` is not dotted integers."""
+    if not isinstance(v, str) or not re.fullmatch(r"\d+(\.\d+)*", v.strip()):
+        return None
+    return tuple(int(x) for x in v.strip().split("."))
+
+
+def _older(a, b):
+    """a < b with the shorter tuple zero-padded (1.2 equals 1.2.0)."""
+    n = max(len(a), len(b))
+    return a + (0,) * (n - len(a)) < b + (0,) * (n - len(b))
+
+
+def warn_if_stale_plugin():
+    """BL-978: a long-running session keeps the plugin root it started with. When
+    this script runs from the plugin cache and the running profile lists a newer
+    aidex, say so on stderr. Never refuses; any doubt stays silent."""
+    if os.environ.get("AIDEX_TRIAL_BUILD"):  # spec_verbs' trial build: the real build warns once
+        return
+    try:
+        root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                             "..", "..", "..", ".."))
+        if os.sep + os.path.join("plugins", "cache") + os.sep not in root + os.sep:
+            return
+        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as f:
+            own = json.load(f).get("version")
+        cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+        with open(os.path.join(cfg, "plugins", "installed_plugins.json")) as f:
+            entries = json.load(f)["plugins"]["aidex@aidex"]
+        newest = max((e["version"] for e in entries if _vkey(e.get("version"))),
+                     key=_vkey, default=None)
+        if _vkey(own) and newest and _older(_vkey(own), _vkey(newest)):
+            print("WARN: this session builds with aidex %s; %s is installed — /restart to "
+                  "pick up the newer page checks" % (own, newest), file=sys.stderr)
+    except Exception:
+        return
+
+
 def main():
     p = UsageParser(prog="wrap-report.sh", form=WRAP_FORM,
                     description="Wrap report content in the document envelope")
@@ -1294,6 +1333,7 @@ def main():
                    help="with --out and nothing else: the build is finished, remove the "
                         "lock. Wraps nothing")
     args = p.parse_args()
+    warn_if_stale_plugin()
 
     # A lock lives beside the page, so there is nothing to lock without --out. Wrapping
     # anyway would produce the one state the flag exists to prevent: output that looks
