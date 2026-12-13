@@ -636,6 +636,7 @@ def profile_cells():
                          ("cat <<A > n\nbody\nA\nls\nopen x.html", H + "/x.html"),
                          ('echo "unbalanced\nls\nopen x.html', H + "/x.html"),
                          ('open "$D/my page.html"', "$D/my page.html"),
+                         ('open "$D/a\\"; touch pwn; \\".html"', '$D/a"; touch pwn; ".html'),
                          ("cat <<\\EOF > n\nbody\nEOF\nopen x.html", H + "/x.html"),
                          ("open 'https://x.com/a?b=1&c=2'", "https://x.com/a?b=1&c=2")):
             rc, d, out = run(cmd, home, transcript_path=tr, cwd=home)

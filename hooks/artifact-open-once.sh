@@ -395,6 +395,8 @@ def page_target(arg, cwd):
         if local.startswith(var + "/"):
             local = "~" + local[len(var):]
     if "$" in local:
+        if any(c in local for c in ("\"", "`", "\\", "$(")):
+            return shlex.quote(local)   # never re-quote text that could close the quotes: literal
         return "\"%s\"" % local   # the shell expands it; the quotes keep a space in one word
     local = os.path.expanduser(local)
     return shlex.quote(os.path.normpath(os.path.join(cwd, local)) if cwd else local)
