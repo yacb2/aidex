@@ -260,7 +260,9 @@ async function touchRun(width) {
     return tp.evaluate(() => ({ tile: document.querySelector('.kit-zoom-tile').textContent,
       sl: document.querySelector('.kit-compare').scrollLeft }));
   };
-  await tp.tap('[data-id="Q4"] figure');
+  // The one step here that must happen: it gets its own budget, not the 1.5 s default meant for
+  // steps a kit may lack (it timed out at load 321 on 2026-12-13 and crashed the probe).
+  await tp.tap('[data-id="Q4"] figure', { timeout: 15000 });
   const o = {};
   o.rasterSwipe = await swipe(-200, '.kit-compare > img');    // the capture at Fit: finger left = next
   o.toSvg = o.rasterSwipe.tile;
