@@ -524,8 +524,9 @@ printf '# Project fixture\n\n## Identity\n\n- Favicon: XY\n- favicon FILE: `../i
 CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
      --out "$FP/.context/reports/p.html" >/dev/null 2>"$TMP/fp.err" \
   || fail "BL-1001: wrapping with a project Favicon file failed: $(tail -3 "$TMP/fp.err")"
-[[ "$(icon_of "$FP/.context/reports/p.html" 2>/dev/null)" == "$(cat "$FP/.context/icons/proj.svg")" ]] \
-  || fail "BL-1001: the project's Favicon file is not the page icon (file over text, project over account): $(icon_of "$FP/.context/reports/p.html" 2>/dev/null | head -c 120)"
+got="$(icon_of "$FP/.context/reports/p.html" 2>/dev/null)"
+[[ "$got" == "$(cat "$FP/.context/icons/proj.svg")" ]] \
+  || fail "BL-1001: the project's Favicon file is not the page icon (file over text, project over account): ${got:0:120}"
 grep -q 'proj\.svg' "$FP/.context/reports/p.html" 2>/dev/null \
   && fail "BL-1001: the page names the icon file instead of carrying it inline"
 grep -q 'WARNING' "$TMP/fp.err" && fail "BL-1001: a usable icon file printed a warning: $(cat "$TMP/fp.err")"
@@ -540,12 +541,12 @@ FT="$TMP/ficon-text"; mkdir -p "$FT/.context/profiles"
 printf -- '- Favicon: XY\n' > "$FT/.context/profiles/artifact.md"
 CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
      --out "$FT/.context/reports/t.html" >/dev/null 2>&1
-icon_of "$FT/.context/reports/t.html" 2>/dev/null | grep -q '>XY</text>' \
+[[ "$(icon_of "$FT/.context/reports/t.html" 2>/dev/null)" == *'>XY</text>'* ]] \
   || fail "BL-1001: the account's Favicon file beat the project's Favicon text"
 # --favicon beats every file.
 CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --favicon "ZZ" --in "$TMP/delta-body.html" \
      --out "$FP/.context/reports/z.html" >/dev/null 2>&1
-icon_of "$FP/.context/reports/z.html" 2>/dev/null | grep -q '>ZZ</text>' \
+[[ "$(icon_of "$FP/.context/reports/z.html" 2>/dev/null)" == *'>ZZ</text>'* ]] \
   || fail "BL-1001: --favicon did not win over the profile's Favicon file"
 # Missing file, then a file that is not an SVG: one warning naming it, the text icon.
 for bad in missing notsvg; do
@@ -555,7 +556,7 @@ for bad in missing notsvg; do
   CLAUDE_CONFIG_DIR="$FACC" bash "$WRAP" --title "Icon" --in "$TMP/delta-body.html" \
        --out "$FB/.context/reports/b.html" >/dev/null 2>"$TMP/fb.err" \
     || fail "BL-1001: a $bad icon file aborted the wrap: $(tail -3 "$TMP/fb.err")"
-  icon_of "$FB/.context/reports/b.html" 2>/dev/null | grep -q '>XY</text>' \
+  [[ "$(icon_of "$FB/.context/reports/b.html" 2>/dev/null)" == *'>XY</text>'* ]] \
     || fail "BL-1001: a $bad icon file did not fall back to the profile's Favicon text"
   [[ "$(grep -c 'WARNING.*icon\.svg' "$TMP/fb.err")" == 1 && "$(grep -c 'WARNING' "$TMP/fb.err")" == 1 ]] \
     || fail "BL-1001: a $bad icon file did not print exactly one warning naming it: $(cat "$TMP/fb.err")"
