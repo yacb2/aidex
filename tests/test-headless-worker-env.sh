@@ -17,14 +17,14 @@ fails=0 found=0
 
 # Pattern self-check: a launch line must match, a mention must not.
 printf '%s\n' '  ( cd "$FIX" && $TO claude -p "$p" \' 'r = subprocess.run([CLAUDE, "-p", cmd])' \
-  | grep -cE "$LAUNCH" | grep -qx 2 || { echo "  FAIL  launch pattern misses a known launch shape"; exit 1; }
+  | grep -cE "$LAUNCH" | grep -x 2 >/dev/null || { echo "  FAIL  launch pattern misses a known launch shape"; exit 1; }
 printf '%s\n' '# runs claude -p in the project' 'tool claude-p-like x' \
-  | grep -E "$LAUNCH" | grep -vE '^\s*#' | grep -q . && { echo "  FAIL  launch pattern matches a non-launch line"; exit 1; }
+  | grep -E "$LAUNCH" | grep -vE '^\s*#' | grep . >/dev/null && { echo "  FAIL  launch pattern matches a non-launch line"; exit 1; }
 
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   # keep only files where a launch line is code, not a comment or an echoed message
-  grep -E "$LAUNCH" "$f" | grep -vE '^\s*#' | grep -vE '^\s*(echo|fail|need|\[\[)' | grep -q . || continue
+  grep -E "$LAUNCH" "$f" | grep -vE '^\s*#' | grep -vE '^\s*(echo|fail|need|\[\[)' | grep . >/dev/null || continue
   found=$((found+1))
   if grep -qE 'ENGLISH_TUTOR_WORKER(=|"?\]? *= *"|": *")1' "$f"; then
     echo "  PASS  ${f#"$ROOT"/} marks its headless sessions"

@@ -42,13 +42,13 @@ bash "$REG" --no-index --origin manual --title "no touches" >/dev/null 2>"$TMP/e
 grep -q 'touches overlap' "$TMP/err3" && bad "warned without --touches" || ok "no line without --touches"
 # backslash and quote survive the round trip (stored escaped, compared unescaped)
 bash "$REG" --no-index --origin manual --title "bs" --touches 'tools/a\b.sh, docs/"q".md' >/dev/null 2>&1
-bs_id="$(grep -l 'a\\\\b.sh' "$B"/*.md | head -1 | xargs awk '/^id:/{print $2; exit}')"
+bs_id="$(grep -l 'a\\\\b.sh' "$B"/*.md | sed -n 1p | xargs awk '/^id:/{print $2; exit}')"
 bash "$REG" --no-index --origin manual --title "bs2" --touches 'tools/a\b.sh' >/dev/null 2>"$TMP/err4"
-[[ -n "$bs_id" ]] && grep 'touches overlap' "$TMP/err4" | grep -q "$bs_id" && ok "a backslash token matches its stored (escaped) copy" || bad "backslash: id=$bs_id $(cat "$TMP/err4")"
+[[ -n "$bs_id" ]] && grep 'touches overlap' "$TMP/err4" | grep "$bs_id" >/dev/null && ok "a backslash token matches its stored (escaped) copy" || bad "backslash: id=$bs_id $(cat "$TMP/err4")"
 bash "$REG" --no-index --origin manual --title "q2" --touches 'docs/"q".md' >/dev/null 2>"$TMP/err5"
-grep 'touches overlap' "$TMP/err5" | grep -q "$bs_id" && ok "a double-quote token matches its stored copy" || bad "quote: $(cat "$TMP/err5")"
+grep 'touches overlap' "$TMP/err5" | grep "$bs_id" >/dev/null && ok "a double-quote token matches its stored copy" || bad "quote: $(cat "$TMP/err5")"
 bash "$REG" --no-index --origin manual --title "sq" --touches 'lib/x.sh' >/dev/null 2>"$TMP/err6"
-grep 'touches overlap' "$TMP/err6" | grep -q BL-907 && ok "single-quoted stored value matches" || bad "single: $(cat "$TMP/err6")"
+grep 'touches overlap' "$TMP/err6" | grep BL-907 >/dev/null && ok "single-quoted stored value matches" || bad "single: $(cat "$TMP/err6")"
 bash "$REG" --no-index --origin manual --title "tr" --touches 'lib/y.sh' >/dev/null 2>"$TMP/err7"
-grep 'touches overlap' "$TMP/err7" | grep -q BL-908 && ok "stored value with spaces after the closing quote matches" || bad "trail: $(cat "$TMP/err7")"
+grep 'touches overlap' "$TMP/err7" | grep BL-908 >/dev/null && ok "stored value with spaces after the closing quote matches" || bad "trail: $(cat "$TMP/err7")"
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"; [[ $FAIL -eq 0 ]]
