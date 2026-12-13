@@ -1,0 +1,58 @@
+<!-- render-probe fixture: svg-label-outside-its-box in a diagram's dg-wide twin (BL-971).
+     Each figure carries the three twins diagram_svg.figure() writes, with its two rules
+     verbatim (full_css(600), SWAP_CSS): dg-full shows at 1280 (the figure holds 600 px),
+     dg-narrow at 390, and dg-wide at neither width. In #wfuera only the dg-wide rect is too
+     narrow for "anchofix crear el pedido", which also runs past that svg's left edge, so a
+     dg-wide left shown after the measurement is svg-text-clipped; in #wdentro every twin's
+     rect holds its label. #wmain is figure()'s other dg-full shape: dg-main, no dg-wide. -->
+<div class="page">
+<main class="main">
+<h1>Etiqueta fuera de su caja en el gemelo ancho</h1>
+<figure id="wfuera" style="container-type:inline-size">
+<style>figure svg.dg-full.dg-w600{display:none}@container (min-width: 600px){figure svg.dg-full.dg-w600{display:block}figure svg.dg-w600~svg.dg-wide{display:none}figure svg.dg-w600~svg.dg-main{display:none}}</style>
+<svg class="dg-full dg-w600" viewBox="0 0 600 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:600px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">anchofix crear el pedido</text>
+</svg>
+<style>figure svg.dg-narrow{display:none}@media (max-width: 48rem){figure svg.dg-wide{display:none}figure svg.dg-narrow{display:block}}</style>
+<svg class="dg-wide" viewBox="0 0 400 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:400px">
+  <rect x="4" y="10" width="110" height="40" fill="none" stroke="currentColor"/>
+  <text x="59" y="35" text-anchor="middle" font-size="14" fill="currentColor">anchofix crear el pedido</text>
+</svg>
+<svg class="dg-narrow" viewBox="0 0 300 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:300px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">anchofix crear el pedido</text>
+</svg>
+<figcaption>La caja del gemelo ancho es más estrecha que su etiqueta.</figcaption>
+</figure>
+<figure id="wdentro" style="container-type:inline-size">
+<style>figure svg.dg-full.dg-w600{display:none}@container (min-width: 600px){figure svg.dg-full.dg-w600{display:block}figure svg.dg-w600~svg.dg-wide{display:none}figure svg.dg-w600~svg.dg-main{display:none}}</style>
+<svg class="dg-full dg-w600" viewBox="0 0 600 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:600px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">cabefix crear el pedido</text>
+</svg>
+<style>figure svg.dg-narrow{display:none}@media (max-width: 48rem){figure svg.dg-wide{display:none}figure svg.dg-narrow{display:block}}</style>
+<svg class="dg-wide" viewBox="0 0 400 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:400px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">cabefix crear el pedido</text>
+</svg>
+<svg class="dg-narrow" viewBox="0 0 300 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:300px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">cabefix crear el pedido</text>
+</svg>
+<figcaption>Cada gemelo tiene una caja que contiene su etiqueta.</figcaption>
+</figure>
+<figure id="wmain" style="container-type:inline-size">
+<style>figure svg.dg-full.dg-w600{display:none}@container (min-width: 600px){figure svg.dg-full.dg-w600{display:block}figure svg.dg-w600~svg.dg-wide{display:none}figure svg.dg-w600~svg.dg-main{display:none}}</style>
+<svg class="dg-full dg-w600" viewBox="0 0 600 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:600px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">mainfix crear el pedido</text>
+</svg>
+<svg class="dg-main" viewBox="0 0 300 60" xmlns="http://www.w3.org/2000/svg" role="img" style="font-family:var(--sans);max-width:300px">
+  <rect x="10" y="10" width="260" height="40" fill="none" stroke="currentColor"/>
+  <text x="140" y="35" text-anchor="middle" font-size="14" fill="currentColor">mainfix crear el pedido</text>
+</svg>
+<figcaption>Un dibujo completo junto a su dibujo principal, sin gemelo ancho.</figcaption>
+</figure>
+</main>
+</div>

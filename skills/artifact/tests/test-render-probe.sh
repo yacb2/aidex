@@ -493,6 +493,17 @@ graph-label-box graph-label-outside-its-node "estrechofix 390
 figure-contrast figure-text-contrast "usefix 1280
 EOF
 
+echo "== a label past its box in a diagram's dg-wide twin (BL-971) =="
+# A figure with dg-full shows dg-full at 1280 and dg-narrow at 390, so its dg-wide twin
+# is displayed at neither width; the probe swaps it in at 1280 to measure its labels.
+# #wfuera's label overflows in dg-wide only; #wdentro's fits in every twin.
+out="$(bash "$PROBE" "$TMP/label-box-wide.html" 2>&1)"; rc=$?
+[[ $rc -eq 1 ]] && ok "label-box-wide exits 1" || bad "label-box-wide exit $rc, expected 1"
+grep -qE '^DEFECT label-box-wide\.html @1280px svg-label-outside-its-box: text "anchofix crear el pedido" .* in dg-wide' <<<"$out" \
+  && ok "a label past its rect in the hidden dg-wide twin is reported, naming the twin" || bad "no svg-label-outside-its-box in dg-wide naming anchofix in: $out"
+hit="$(grep -E '^DEFECT label-box-wide\.html ' <<<"$out" | grep -vE '^DEFECT label-box-wide\.html @1280px svg-label-outside-its-box: text "anchofix crear el pedido" .* in dg-wide' || true)"
+[[ -z "$hit" ]] && ok "labels that fit their rect in dg-wide, and the dg-full and dg-narrow twins, are not reported" || bad "$hit"
+
 echo "== a graph node's label past its shape (BL-905) =="
 # Frozen Graphviz output of a fixedsize node (graph_svg now refuses the DOT): the defect
 # names the figure; the box and the ellipse whose labels fit, a point's xlabel (outside its

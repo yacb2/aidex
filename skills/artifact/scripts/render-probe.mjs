@@ -359,7 +359,8 @@ const contract = ({ classes, scheme, svgFamily }) => {
   const shown = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const name = el => { const c = (el.getAttribute('class') || '').trim(); return el.tagName.toLowerCase() + (c ? '.' + c.split(/\s+/)[0] : '') + ' "' + (el.textContent || '').trim().slice(0, 40) + '"'; };
   const px = v => Math.round(v * 100) / 100;
-  const texts = [...document.querySelectorAll('svg text')].filter(t => t.textContent.trim() && shown(t) && t.getBoundingClientRect().width > 0);
+  const textsIn = root => [...root.querySelectorAll('svg text')].filter(t => t.textContent.trim() && shown(t) && t.getBoundingClientRect().width > 0);
+  const texts = textsIn(document);
   const rootSvg = t => { let s = t.ownerSVGElement; while (s && s.ownerSVGElement) s = s.ownerSVGElement; return s; };
   const inert = 'defs,clipPath,mask,marker,pattern,symbol';
 
@@ -559,7 +560,7 @@ const contract = ({ classes, scheme, svgFamily }) => {
     // The label's box is the smallest painted rect holding its anchor point: the start,
     // the middle or the end of the label as text-anchor places it, at mid-height. Its
     // centre would miss the box of a label more than twice as wide as the box.
-    for (const t of texts) {
+    const labels = (list, twin) => { for (const t of list) {
       const svg = rootSvg(t); if (!svg) continue;
       const b = t.getBoundingClientRect(), anchor = getComputedStyle(t).textAnchor, cy = (b.top + b.bottom) / 2;
       const cx = anchor === 'middle' ? (b.left + b.right) / 2 : anchor === 'end' ? b.right - 0.5 : b.left + 0.5;
@@ -572,7 +573,19 @@ const contract = ({ classes, scheme, svgFamily }) => {
         box = rb; area = rb.width * rb.height;
       }
       if (box && (b.left < box.left - 2 || b.right > box.right + 2))
-        out.push({ kind: 'svg-label-outside-its-box', a: name(t), msg: `x ${Math.round(b.left)}..${Math.round(b.right)} past its rect ${Math.round(box.left)}..${Math.round(box.right)}`, y: Math.round(b.top + scrollY) });
+        out.push({ kind: 'svg-label-outside-its-box', a: name(t), msg: `x ${Math.round(b.left)}..${Math.round(b.right)} past its rect ${Math.round(box.left)}..${Math.round(box.right)}${twin ? ' in ' + twin : ''}`, y: Math.round(b.top + scrollY) });
+    } };
+    labels(texts);
+    // A diagram with a dg-full twin (diagram_svg.figure) shows it while the figure holds it
+    // and dg-narrow at 390, so its dg-wide twin is shown at neither probed width (BL-971).
+    // Where dg-full shows, dg-wide is shown for this measurement and hidden again. Each
+    // label is paired with the rects of its own svg, so dg-full can stay shown.
+    for (const full of document.querySelectorAll('figure svg.dg-full')) {
+      const wide = full.parentElement.querySelector('svg.dg-wide');
+      if (!wide || !shown(full)) continue;
+      wide.style.display = 'block';
+      labels(textsIn(wide), 'dg-wide');
+      wide.style.removeProperty('display');
     }
   }
   for (const d of opened) d.open = false;
