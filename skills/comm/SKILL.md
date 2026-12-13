@@ -165,6 +165,16 @@ recurring on an axis the profile does not carry, record it there rather than re-
 it. Full shape:
 `conventions/references/communication-conventions.md` § House style.
 
+### The greeting follows the recipient's time of day
+
+Pick the opening from the **recipient's** local time when the message will be read (their
+time zone, from the thread or the signature, not yours): a morning greeting plus one short
+friendly line ("Hola Ana, buenos días, ¿cómo va la mañana?"), the afternoon one in the
+afternoon ("buenas tardes"), and so on in the body's own language. When the thread calls for
+less, a quick reply inside a running exchange or a reply to a terse message, open with the
+name alone ("Hola Ana"). State in the draft notes which greeting you chose and why (time
+zone assumed, or the thread's tone), so the owner can switch it before sending.
+
 ### An outgoing email body must survive a paste into Outlook or Gmail
 
 Neither client renders markdown, and the body is going to be pasted into one of them. Two
