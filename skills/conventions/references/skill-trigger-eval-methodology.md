@@ -172,7 +172,8 @@ The detector reads the routing decision directly instead of waiting for its
 absence:
 
 ```bash
-claude -p "<query>" --output-format stream-json --verbose --max-turns 1 < /dev/null
+ENGLISH_TUTOR_WORKER=1 claude -p "<query>" --output-format stream-json --verbose --max-turns 1 < /dev/null
+# ENGLISH_TUTOR_WORKER=1 marks the run as a worker, so transcript readers skip it
 # firing = a tool_use event named `Skill`; input.skill is which one
 ```
 

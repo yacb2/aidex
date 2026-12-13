@@ -14,6 +14,9 @@
 # Usage: eval-checkpoint-remedy.sh [--control] [--runs N] [--model M]
 # Exit: 0 every case met its expectation in every run · 1 otherwise · 3 usage or a claude -p failure
 set -uo pipefail
+# Mark the headless sessions this launches as automated workers, so tools that read
+# transcripts for what the owner typed skip them (tests/test-headless-worker-env.sh).
+export ENGLISH_TUTOR_WORKER=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CANON="$HERE/../references/checkpoint-conventions.md"
 FIX="$HERE/fixtures/checkpoint-remedy"

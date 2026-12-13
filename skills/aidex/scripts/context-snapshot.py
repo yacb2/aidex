@@ -174,8 +174,11 @@ def run_command(cmd):
     """stdout of `claude -p <cmd>`, or None when it could not run."""
     # No --strict-mcp-config here: /context must report the real MCP cost (BL-448 exception).
     try:
+        # ENGLISH_TUTOR_WORKER marks the run as an automated worker, so tools that read
+        # transcripts for what the owner typed skip it (tests/test-headless-worker-env.sh).
         r = subprocess.run([CLAUDE, "-p", cmd, "--output-format", "text"],
-                           capture_output=True, text=True, timeout=180)
+                           capture_output=True, text=True, timeout=180,
+                           env={**os.environ, "ENGLISH_TUTOR_WORKER": "1"})
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"ERROR: {cmd}: {exc}", file=sys.stderr)
         return None

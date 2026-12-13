@@ -24,6 +24,9 @@
 # Run with: bash tests/eval-local-first-behavior.sh   (requires `claude` on PATH)
 
 set -uo pipefail
+# Mark the headless sessions this launches as automated workers, so tools that read
+# transcripts for what the owner typed skip them (tests/test-headless-worker-env.sh).
+export ENGLISH_TUTOR_WORKER=1
 failures=0
 fail() { printf 'FAIL: %s\n' "$*"; failures=$((failures + 1)); }
 pass() { printf '  PASS  %s\n' "$*"; }
