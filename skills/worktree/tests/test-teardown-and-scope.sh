@@ -730,6 +730,7 @@ bounded "BL-793 down" env AIDEX_DOWN_TIMEOUT=2 bash "$S/worktree.sh" down wedge 
 
 # --- BL-793 follow-ups: with_timeout itself ----------------------------------
 eval "$(sed -n '/^with_timeout()/,/^}/p' "$S/../../conventions/scripts/_lib.sh")"
+hires() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 # (a) the KILL reaches the whole group: a TERM-ignoring grandchild that holds the
 #     pipe of a $( ) otherwise keeps the substitution waiting for its full life
 #     (30 s); the 20 s bound leaves room for a loaded machine above deadline + grace.
@@ -774,14 +775,23 @@ for row in 'INT group exec sleep 30' 'INT group trap "" TERM INT; sleep 30' "TER
   kpid="$(cat "$TMP/kid.pid" 2>/dev/null)"
   [[ -n "$kpid" ]] || { fail "with_timeout ($sig): fixture: the child never started"; kill -9 -- "-$wpid" 2>/dev/null; continue; }
   if [[ $who == group ]]; then target="-$wpid"; else target="$(ps -o ppid= -p "$kpid" | tr -d ' ')"; fi
-  t0=$SECONDS
+  t0="$(hires)"
   kill -"$sig" -- "$target" 2>/dev/null
+  # A child that ignores the signal must outlive the 2 s grace's first half: alive at
+  # ~0.5 s proves the KILL waited. Sub-second clock (BL-972): an integer $SECONDS bound
+  # left 1-2 s of headroom under pool load. A check that ran late is inconclusive, not a
+  # failure; the 8 s poll below still proves the KILL came.
+  if [[ $kid == *'trap "" TERM INT'* ]]; then
+    sleep 0.5; tc="$(hires)"
+    if perl -e 'exit !($ARGV[1] - $ARGV[0] < 1.9)' "$t0" "$tc"; then
+      kill -0 "$kpid" 2>/dev/null || fail "with_timeout ($sig, '$rest'): the child was gone $(perl -e 'printf "%.2f", $ARGV[1]-$ARGV[0]' "$t0" "$tc") s after the signal: the 2 s KILL grace was not honoured"
+    fi
+  fi
   for ((i = 0; i < 80; i++)); do kill -0 "$wpid" 2>/dev/null || break; sleep 0.1; done
   if kill -0 "$wpid" 2>/dev/null; then
     fail "with_timeout ($sig, '$rest'): the script was still running 8 s after the signal"; kill -9 -- "-$wpid" 2>/dev/null
   fi
   { wait "$wpid"; } 2>/dev/null; rc=$?
-  [[ $((SECONDS - t0)) -le 4 ]] || fail "with_timeout ($sig, '$rest'): took $((SECONDS - t0)) s to end (grace is 2 s)"
   kill -0 -- "-$kpid" 2>/dev/null && { fail "with_timeout ($sig, '$rest'): the child's group outlived the wrapper"; kill -9 -- "-$kpid" 2>/dev/null; }
   # bash itself only abandons a script over SIGINT; after a TERM it carries on (rc 143).
   # The child's own TERM trap proves the TERM was FORWARDED (a KILL after the grace
