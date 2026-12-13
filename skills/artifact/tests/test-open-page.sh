@@ -47,12 +47,19 @@ match_row "URL containing a pipe"          "1 1" "$U|x" "1|1|$U|x"
 
 cat > "$STUBS/osascript" <<'S'
 #!/bin/sh
-echo "$@" >> "$TMP_LOG/osa.calls"; cat >> "$TMP_LOG/osa.script"
+echo "$@" >> "$TMP_LOG/osa.calls"; s="$(cat)"; printf '%s\n' "$s" >> "$TMP_LOG/osa.script"
 [ "${STUB_OSA_FAIL:-}" = 1 ] && exit 1
 n=$(wc -l < "$TMP_LOG/osa.calls"); [ $n -le "${STUB_OSA_FAIL_N:-0}" ] && exit 1   # the first N calls fail
+v=opened; [ "$2" = reload ] && v=reloaded
+# STUB_RAISE_THROWS: the tab is made, then raising it throws. Only an `on error` that returns
+# `<verb> unraised` still answers; uncaught, osascript prints nothing and exits 1.
+if [ "$2" != list ] && [ "${STUB_RAISE_THROWS:-}" = 1 ]; then
+  printf '%s\n' "$s" | grep -qF "return \"$v unraised\"" && { echo "$v unraised"; exit 0; }
+  exit 1
+fi
 case "$2" in
   list) printf '%s' "${STUB_ROWS:-}" ;;
-  *) echo "${STUB_ACT_OUT:-$([ "$2" = reload ] && echo reloaded || echo opened)}" ;;
+  *) echo "${STUB_ACT_OUT:-$v}" ;;
 esac
 S
 cat > "$STUBS/pgrep" <<'S'
@@ -369,6 +376,30 @@ run com.apple.safari bash "$SCRIPT" --activate "$WEB"
 prun STUB_OSA_FAIL=1 bash "$SCRIPT" --activate "$WEB"
 [ "$RC" = 3 ] && [ "$OUT" = "open-page.sh: Edge is not answering AppleScript (busy, or Automation permission missing for the calling app); $WEB was not opened, so it cannot land in another profile (P1). Try again in a moment." ] \
   && ok "link mode: Edge not answering names the calling app, not the terminal" || bad "activate not answering: rc=$RC $OUT"
+# BL-1008: the tab is made, then selecting or raising it throws. Exit 3 told the caller nothing
+# opened and it opened the link again (a duplicate tab); without a profile the plain opener did.
+# Made but not raised is exit 0 with its own line; exit 3 keeps meaning no tab was made.
+mkcfg "/\tP1\n"
+prun STUB_RAISE_THROWS=1 STUB_ROWS=$'202|1|x\n101|1|y\n' bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $WEB (opened but not raised)" ] && [ "$(osa_calls)" = "$LIST_ONLY- addto 101 $WEB;" ] && ! opener_ran && ! [ -s "$TMP/log/open.args" ] \
+  && ok "link mode: new tab made, raise throws: exit 0, opened but not raised, nothing opened twice" || bad "unraised addto: rc=$RC $OUT / $(osa_calls)"
+# Every selecting/raising statement of every branch sits inside a try (before its `on error`).
+unprotected="$(awk '/^ *try$/ {t=1} /^ *on error/ || /^ *end try/ {t=0}
+  !t && (/set index of w to 1/ || /^ *activate$/ || /set active tab index of w to \(/)' "$TMP/log/osa.script")"
+[ -z "$unprotected" ] && ok "link mode: every raise step is inside a try" || bad "raise outside a try: $unprotected"
+prun STUB_RAISE_THROWS=1 STUB_ROWS="101|3|$WEB"$'\n' bash "$SCRIPT" --activate "$WEB"
+[ "$RC" = 0 ] && [ "$OUT" = "reloaded $WEB (opened but not raised)" ] && [ "$(osa_calls)" = "$LIST_ONLY- reload 101 3;" ] \
+  && ok "link mode: tab reloaded, raise throws: exit 0, opened but not raised" || bad "unraised reload: rc=$RC $OUT"
+run $EDGE STUB_RAISE_THROWS=1 STUB_ROWS="" bash "$SCRIPT" --activate "$PAGE"
+[ "$RC" = 0 ] && [ "$OUT" = "opened $REAL (opened but not raised)" ] && ! opener_ran \
+  && ok "link mode, no profile: raise throws: no second open by the plain opener" || bad "unraised no profile: rc=$RC $OUT"
+# A Python warning on stderr never precedes the line callers parse (every python3 call warns here).
+mkdir -p "$TMP/pywarn"; echo 'import warnings; warnings.warn("fixture warning")' > "$TMP/pywarn/sitecustomize.py"
+[ -n "$(PYTHONPATH="$TMP/pywarn" python3 -c pass 2>&1)" ] || bad "fixture: sitecustomize emits no warning"
+mkcfg "$PDIR\tP2\n"
+prun PYTHONPATH="$TMP/pywarn" STUB_ROWS="$ROWS_P2" STUB_ACT_OUT=garbage bash "$SCRIPT" "$PAGE"
+[ "$RC" = 3 ] && [ "$OUT" = "open-page.sh: Edge did not confirm the tab (answered 'garbage'); $REAL was not opened, so it cannot land in another profile (P2). Try again in a moment." ] \
+  && ok "a Python warning never precedes the not-opened line" || bad "python warning leaks: rc=$RC out=$OUT"
 for args in "--activate" "--activate $WEB extra" "$WEB --activate" "--focus $WEB"; do
   # shellcheck disable=SC2086
   run $EDGE bash "$SCRIPT" $args

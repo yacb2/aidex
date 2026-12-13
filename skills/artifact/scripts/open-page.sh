@@ -31,10 +31,13 @@
 # Link mode, --activate: for a link a person clicked in an app (the app is the caller). Same
 # routing, but the tab it reloads or adds is selected, its window raised and Edge (or Chrome)
 # activated, and a not-answering Edge names the calling app's Automation permission. Without
-# the flag nothing moves (artifact reloads keep the owner where they are reading).
+# the flag nothing moves (artifact reloads keep the owner where they are reading). A tab made
+# or reloaded whose selecting/raising then fails is still a success: `opened <path> (opened but
+# not raised)` (or `reloaded ...`), exit 0, so a caller never opens it a second time (BL-1008).
 #
-# Prints `reloaded <path>` or `opened <path>`. Exit 0 ok, 1 no such file or the fallback failed,
-# 2 usage, 3 not opened, so it cannot land in another profile than the chosen one (stderr says why).
+# Prints `reloaded <path>` or `opened <path>` on stdout. Exit 0 ok (the tab exists, raised or
+# not), 1 no such file or the fallback failed, 2 usage, 3 no tab was made, so it cannot land in
+# another profile than the chosen one (stderr says why).
 # Test override: AIDEX_OPEN (the fallback opener). The default browser comes from LaunchServices.
 set -u
 
@@ -65,8 +68,8 @@ else
   [ "$list_only" = 1 ] || [ -f "$1" ] || {
     [[ "$1" =~ ^[A-Za-z][A-Za-z0-9+.-]*: ]] && usage   # another scheme: not ours
     echo "open-page.sh: no such file: $1" >&2; exit 1; }
-  path="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1")"
-  url="file://$(python3 -c 'import sys,urllib.parse as u; print(u.quote(sys.argv[1]))' "$path")"
+  path="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1" 2>/dev/null)"
+  url="file://$(python3 -c 'import sys,urllib.parse as u; print(u.quote(sys.argv[1]))' "$path" 2>/dev/null)"
 fi
 
 [ "$(uname)" = Darwin ] || { fallback || exit 1; exit 0; }
@@ -115,31 +118,47 @@ on run argv
     else if theAction is "reload" then
       set w to window id (item 2 of argv as integer)
       tell tab (item 3 of argv as integer) of w to reload
-      $pick_hit
-      $raise
+      try
+        $pick_hit
+        $raise
+      on error
+        return "reloaded unraised"
+      end try
       return "reloaded"
     else if theAction is "addto" then
       set w to window id (item 2 of argv as integer)
       set prev to active tab index of w
       tell w to make new tab at end of tabs with properties {URL:(item 3 of argv)}
-      $keep
-      $pick_new
-      $raise
+      try
+        $keep
+        $pick_new
+        $raise
+      on error
+        return "opened unraised"
+      end try
       return "opened"
     else
       if (count of windows) is 0 then
         make new window
         set w to front window
         set URL of active tab of w to (item 2 of argv)
-        $raise
+        try
+          $raise
+        on error
+          return "opened unraised"
+        end try
         return "opened"
       end if
       set w to front window
       set prev to active tab index of w
       tell w to make new tab at end of tabs with properties {URL:(item 2 of argv)}
-      $keep
-      $pick_new
-      $raise
+      try
+        $keep
+        $pick_new
+        $raise
+      on error
+        return "opened unraised"
+      end try
       return "opened"
     end if
   end tell
@@ -180,7 +199,7 @@ if [ "$listed" = 1 ]; then
     restricted=1
     rows="$(printf '%s\n' "$rows" | awk -F'|' -v m=" $mapped" 'index(m, " " $1 " ")')"
   fi
-  hit="$(printf '%s\n' "$rows" | python3 "$HERE/open_page_match.py" "$url")"
+  hit="$(printf '%s\n' "$rows" | python3 "$HERE/open_page_match.py" "$url" 2>/dev/null)"
   result=""
   if [ -n "$hit" ]; then
     # shellcheck disable=SC2086
@@ -195,6 +214,7 @@ if [ "$listed" = 1 ]; then
   fi
   case "$result" in
     reloaded|opened) echo "$result $path"; exit 0 ;;
+    "reloaded unraised"|"opened unraised") echo "${result% *} $path (opened but not raised)"; exit 0 ;;
   esac
   [ -n "$profile" ] && not_opened "Edge did not confirm the tab (answered '$result')"
 fi
