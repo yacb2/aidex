@@ -54,6 +54,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import xml.dom.minidom
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -467,8 +468,8 @@ try:
           and all(lt_twin.divider[1] < y - 0.8 * dl.TITLE_FS for _t, y in lt_l1)
           and lt_l1[-1][1] + 0.25 * dl.TITLE_FS < lt_b1
           and abs(lt_l1[1][1] - lt_l1[0][1] - dl.TITLE_LINE_H) < 1e-6)
-    # A lane title whose single word is wider than the twin's room holds the
-    # twin as wide as that word, with one-line labels kept one line.
+    # A lane title whose single word is wider than the twin's room keeps
+    # one-line labels one line in the twin.
     url_body = ["lane Antes: https://ejemplo.com/canon/proyecto/una-vez-por-"
                 "tema-y-por-cada-pagina-del-sitio",
                 "a1: Copiar el bloque | de otra página",
@@ -481,6 +482,76 @@ try:
           url_t is not None and all(len(by_name(url_t)[n].lines) == 1
                                     for n in ("a1", "a2", "b1")),
           str(url_t and {n: by_name(url_t)[n].lines for n in ("a1", "a2", "b1")}))
+    # BL-970: that word held the twin (or, when the twin came out no narrower,
+    # the main drawing shown at 390) as wide as itself, and the whole drawing
+    # shrank under the 11 px floor: 43 capitals drew 8.6 px at 390. The word
+    # breaks between characters instead, every character kept, and never
+    # inside a cluster: not before a combining mark, a joiner, a variation
+    # selector or a skin tone, and not right after a joiner.
+    def splits_cluster(line):
+        o = ord(line[0])
+        return (unicodedata.category(line[0]) in ("Mn", "Mc", "Me")
+                or o == 0x200D or 0xFE00 <= o <= 0xFE0F
+                or 0xE0100 <= o <= 0xE01EF or 0x1F3FB <= o <= 0x1F3FF
+                or line[-1] == "\u200d"
+                # a flag is a PAIR of regional indicators: an odd count splits one
+                or sum(0x1F1E6 <= ord(c) <= 0x1F1FF for c in line) % 2 == 1
+                or 0xE0020 <= o <= 0xE007F)
+    for title in (
+            "M" * 43,
+            "\u0e01" * 9 + "\u0e32\u0e23\u0e1b\u0e23\u0e31\u0e1a\u0e1b"
+            "\u0e23\u0e38\u0e07\u0e01\u0e23\u0e30\u0e1a\u0e27\u0e19\u0e01"
+            "\u0e32\u0e23\u0e15\u0e23\u0e27\u0e08\u0e2a\u0e2d\u0e1a\u0e40"
+            "\u0e2d\u0e01\u0e2a\u0e32\u0e23\u0e01\u0e48\u0e2d\u0e19\u0e40"
+            "\u0e1c\u0e22\u0e41\u0e1e\u0e23\u0e48\u0e17\u0e31\u0e49\u0e07"
+            "\u0e2b\u0e21\u0e14\u0e17\u0e35\u0e48\u0e44\u0e14\u0e49\u0e23"
+            "\u0e31\u0e1a",
+            "M" + "\U0001f468\u200d\U0001f469\u200d\U0001f467" * 15,
+            "MM" + "e\u0301" * 40,
+            "MM" + "\u2764\ufe0f" * 40,
+            "M" + "\U0001f44d\U0001f3fd" * 30,
+            "M" * 7 + "\u845b\U000e0100" * 30,
+            "M" + "\U0001f1ea\U0001f1f8" * 24,
+            "M" + "\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063"
+            "\U000e0074\U000e007f" * 20):
+        parsed_ = dl.parse_body(
+            [(i + 2, x) for i, x in enumerate(
+                ["lane " + title, "a1: One", "a2: Two", "a1 -> a2",
+                 "lane After", "b1: Three"])], "before-after")
+        m_, t_ = dl.drawings("before-after", *parsed_)
+        shown = t_ or m_
+        lines_ = [t for t, _x, _y in shown.titles][:-1]
+        check("BL-970: a lane title word wider than the 390 column breaks "
+              "between clusters, every character kept, so the drawing shown "
+              "there is at most NARROW_W wide (%r: %.1f)"
+              % (title[:6], shown.view[2]),
+              shown.view[2] <= dl.NARROW_W + 1e-6 and len(lines_) > 1
+              and "".join(lines_) == title
+              and not any(splits_cluster(ln) for ln in lines_),
+              repr(lines_))
+    lead_ = "\u0301" + "M" * 43
+    lead_t = dl.drawings("before-after", *dl.parse_body(
+        [(2, "lane " + lead_), (3, "a: x"), (4, "lane B"), (5, "b: y")],
+        "before-after"))[1]
+    check("BL-970: a lane title that opens with a combining mark breaks, "
+          "every character kept",
+          lead_t is not None
+          and "".join(t for t, _x, _y in lead_t.titles[:-1]) == lead_)
+    # A cluster wider than the room is drawn alone on its line, never after
+    # an empty one (a blank title line would add a TITLE_LINE_H gap).
+    big_ = "Antes " + "a\u200d" * 60 + "a"
+    big_l = dl._wrap_title(big_, lambda t: dl.text_width(t, dl.TITLE_FS), 288)
+    check("BL-970: a title cluster wider than the room opens no blank line",
+          "" not in big_l and "".join(big_l).replace(" ", "") == big_.replace(" ", ""),
+          repr([len(x) for x in big_l]))
+    url_parsed = dl.parse_body([(i + 2, x) for i, x in enumerate(url_body)],
+                               "before-after")
+    url_shown = url_t or url_m
+    check("BL-970: the URL lane title breaks too, so the drawing shown at 390 "
+          "is at most NARROW_W wide (%.1f)" % url_shown.view[2],
+          url_shown.view[2] <= dl.NARROW_W + 1e-6
+          and "".join(t for t, _x, _y in url_shown.titles).replace(" ", "")
+          == "".join(url_parsed[2]).replace(" ", ""))
     # ...a label wider than the twin wraps too, and the twin still fits.
     lw_body = list(ba_body)
     lw_body[4] = ("lane Después: generado desde el canon del proyecto, una "
@@ -1700,6 +1771,34 @@ try:
     for label in ("MMMM", "Corpus de prompts humanos", "iiii llll", "¿Cómo?"):
         check("text_width never returns less than the checker's floor: %r" % label,
               dl.text_width(label) >= check_artifact.svg_text_width(label, dl.FS))
+    # BL-969: a glyph the table lacks and the 0.62 em fallback underestimates
+    # ran past its box (render-probe: svg-label-outside-its-box). Each box must
+    # hold its label's RENDERED advance plus PAD_X a side. The em per glyph is
+    # what headless Chromium draws that label at 13 px with the kit's --sans
+    # stack on macOS 26. Layer: layout, the box width is decided here.
+    for shape, body, name, em in (
+            ("row", ["a: Start", "c: " + "﷽" * 3, "a -> c"], "c", 3.208),
+            ("cycle", ["p: Ask", "s: " + "꧅" * 5, "d: Decide",
+                       "p -> s", "s -> d", "d -> p"], "s", 2.157),
+            ("row", ["a: " + "⸻" * 3], "a", 2.616),
+            ("row", ["a: " + "\U0001242b" * 2], "a", 4.637)):
+        rows_ = [(i + 2, x) for i, x in enumerate(body)]
+        b_ = by_name(dl.layout(shape, *dl.parse_body(rows_, shape),
+                               direction="tb" if shape == "row" else None))[name]
+        need = sum(len(ln) for ln in b_.lines) * em * dl.FS + 2 * dl.PAD_X
+        check("BL-969: a %s box holds %r at its rendered width (box %.1f, "
+              "needs %.1f)" % (shape, b_.label, b_.w, need), b_.w >= need - 1e-6)
+    # ...and a character in no range keeps the 0.62 em estimate: one below
+    # the first range, one between two ranges, and the two right after a
+    # range's last code point (U+01C4-01C7, U+1FAEF-1FAF8).
+    check("BL-969: U+01C7, a range's last code point, takes its measured width",
+          dl.text_width("Ǉ") > 0.62 * dl.FS + 1e-9,
+          "%.2f" % dl.text_width("Ǉ"))
+    for ch in ("ß", "Ж", "ǈ", "\U0001faf9"):
+        check("BL-969: %r is in no wide range and keeps the 0.62 em fallback"
+              % ch, abs(dl.text_width(ch) - max(
+                  0.62 * dl.FS, check_artifact.svg_text_width(ch, dl.FS)))
+              < 1e-9, "%.2f" % dl.text_width(ch))
 
     print("-- Excalidraw architect-mode values (asserted on what is drawn) --")
     k = dl.FS / 20.0                       # Excalidraw's 20 px default font
@@ -2348,6 +2447,26 @@ try:
                         + 1e-6 for t, tx, _ty in pn.title_lines))
     check("BL-621: the Q11 twin wraps the long title, every line inside the "
           "frame and the last above its boxes", ok_t)
+    # BL-970's sibling: one word of a panel title or an outcome wider than the
+    # phone frame held the compare that wide at 390. It breaks, every
+    # character kept, and the drawing shown there fits NARROW_W.
+    for what, title, outc in (("title", "M" * 43, "ok"),
+                              ("outcome", "A", "ver " + "M" * 43)):
+        mm_, nn_ = cpair(["panel row " + title, "a: One", "b: Two", "a -> b",
+                          "outcome " + outc, "panel row B", "c: Three",
+                          "outcome ok"])
+        sh_ = nn_ or mm_
+        p0_ = sh_.panels[0]
+        fx_, _fy, fw_, _fh = p0_.frame
+        kept_ = ("".join(t for t, _x, _y in p0_.title_lines) == title
+                 and "".join(t for t, _x, _y in p0_.outcome_lines)
+                 .replace(" ", "") == outc.replace(" ", "")
+                 and all(tx + dl.text_width(t, dl.FS)
+                         <= fx_ + fw_ - dl.PANEL_PAD + 1e-6
+                         for t, tx, _ty in p0_.title_lines + p0_.outcome_lines))
+        check("BL-970: a compare whose panel %s is one word wider than the "
+              "phone frame fits NARROW_W at 390 (%.1f)" % (what, sh_.view[2]),
+              sh_.view[2] <= dl.NARROW_W + 1e-6 and kept_)
 
     # Property test: seeded random compare figures up to the cap.
     import random

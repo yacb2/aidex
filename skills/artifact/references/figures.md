@@ -250,4 +250,5 @@ None of these is run by hand while building a page; `spec_build.py` and the test
 - `diagram_svg.py` serialises the `diagram` block's layout to SVG (`spec_build.py` calls it; `diagram_layout.py` decides every number).
 - `diagram_widths.py` is the GENERATED glyph-width table `diagram_layout.py` measures labels with; never edit it.
 - `derive_glyph_widths.py` regenerates `diagram_widths.py` from installed fonts (a dev tool, needs `fonttools`).
+- `diagram_wide_glyphs.py` is the GENERATED table of glyphs over 1.05 em the fallback would under-measure (U+FDFD, Javanese, cuneiform); never edit it. `derive_wide_glyphs.mjs` regenerates it in headless Chromium (a dev tool, needs Playwright).
 - `reference_set.py` and `reference-set.sh` build, probe and shoot one page for a diagram reference set (`<set-dir>/set.tsv`), a dev check of the `diagram` block against hand SVG; `reference-set.sh --no-probe` stops after the build.

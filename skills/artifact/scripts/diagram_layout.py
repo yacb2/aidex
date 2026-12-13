@@ -33,7 +33,9 @@ Sans, Liberation Sans: `diagram_widths.py`, derived by
 `check_artifact.svg_text_width`, the checker's own estimate (`MMMM` is 0.85 em
 there): a box is never narrower than the checker measures its label. A
 character outside the table falls back to `chart_svg._text_width`'s generous
-0.62 em, doubled for an East-Asian Wide or Fullwidth one. It counts
+0.62 em, doubled for an East-Asian Wide or Fullwidth one, or to the advance
+headless Chromium measures for it when that is over 1.05 em
+(`diagram_wide_glyphs.py`, derived by `derive_wide_glyphs.mjs`). It counts
 CHARACTERS, never bytes: `señor` is 6 bytes and 5 characters.
 
 Direction (`row` only)
@@ -53,6 +55,7 @@ column draws 13-unit text at 5 px.
 Everything is refused, or laid out. Nothing is silently clipped.
 """
 
+import bisect
 import copy
 import itertools
 import math
@@ -68,6 +71,9 @@ from spec_parser import SpecSyntaxError            # noqa: E402
 from chart_svg import _text_width                  # noqa: E402
 from check_artifact import svg_text_width          # noqa: E402
 from diagram_widths import GLYPH_WIDTHS            # noqa: E402
+from diagram_wide_glyphs import WIDE_GLYPHS        # noqa: E402
+
+_WIDE_FIRST = [r[0] for r in WIDE_GLYPHS]
 
 # --- the shape vocabulary ----------------------------------------------------
 # `pipeline` is a spelling of `row`, not a fourth shape: the corpus writes both
@@ -227,9 +233,10 @@ def text_width(label, size=FS):
     (`diagram_widths.GLYPH_WIDTHS`, 1/1000 em, derived by
     `derive_glyph_widths.py`). A character the table lacks falls back to the
     generous 0.62 em estimate the chart legend uses (`chart_svg._text_width`),
-    twice that for an East-Asian Wide or Fullwidth one. The result is floored
-    at `check_artifact.svg_text_width`, so a box is never narrower than the
-    checker measures its label.
+    twice that for an East-Asian Wide or Fullwidth one, or to its measured
+    advance in `diagram_wide_glyphs.WIDE_GLYPHS` when that is wider (U+FDFD is
+    3.2 em: BL-969). The result is floored at `check_artifact.svg_text_width`,
+    so a box is never narrower than the checker measures its label.
     """
     em = 0.0
     for ch in label:
@@ -237,8 +244,11 @@ def text_width(label, size=FS):
         if w is not None:
             em += w / 1000.0
         else:
-            em += _text_width(ch, 1.0) * (
-                2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1)
+            i = bisect.bisect_right(_WIDE_FIRST, ord(ch)) - 1
+            wide = (WIDE_GLYPHS[i][2] / 1000.0
+                    if i >= 0 and ord(ch) <= WIDE_GLYPHS[i][1] else 0.0)
+            em += max(wide, _text_width(ch, 1.0) * (
+                2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1))
     return max(em * float(size), svg_text_width(label, float(size)))
 
 
@@ -1255,6 +1265,43 @@ def _wrap(text, width, limit):
     return lines
 
 
+def _wrap_title(text, width, limit):
+    """`_wrap`, then a line still wider than `limit` (one word: a URL, a run
+    of capitals) broken between characters, every character kept. For a lane
+    or panel title and a compare outcome on a phone, where a word held whole
+    holds the whole drawing as wide and scales its text under the 11 px floor
+    (BL-970). A box label is never cut. A break never splits a cluster: none
+    before a combining mark (a variation selector is one), a joiner or a
+    skin tone, none right after a joiner, none inside a flag (a family emoji, Thai tone marks,
+    e + U+0301, a regional-indicator pair); a cluster wider than `limit` sits alone."""
+    lines = []
+    for line in _wrap(text, width, limit):
+        clusters = []
+        for ch in line:
+            o = ord(ch)
+            # Variation selectors (U+FE00-FE0F, U+E0100-E01EF) are Mn.
+            # A flag is a pair of regional indicators; a subdivision flag's
+            # tag characters (U+E0020-E007F, Cf) follow their black flag.
+            if clusters and (unicodedata.category(ch) in ("Mn", "Mc", "Me")
+                             or o == 0x200D or 0x1F3FB <= o <= 0x1F3FF
+                             or 0xE0020 <= o <= 0xE007F
+                             or (0x1F1E6 <= o <= 0x1F1FF
+                                 and len(clusters[-1]) == 1
+                                 and 0x1F1E6 <= ord(clusters[-1]) <= 0x1F1FF)
+                             or clusters[-1].endswith("\u200d")):
+                clusters[-1] += ch
+            else:
+                clusters.append(ch)
+        cur = ""
+        for c in clusters:
+            if cur and width(cur + c) > limit:
+                lines.append(cur)
+                cur = ""
+            cur += c
+        lines.append(cur)
+    return lines
+
+
 def _fit_tb(boxes, limit):
     """Wrap each label and sublabel so its box is at most `limit` wide.
 
@@ -1730,14 +1777,18 @@ def _layout_compare(panels, mode):
     ch = [lay.view[3] - 2 * MARGIN for lay in bodies]
     ow = lambda t: text_width(t, FS)
     # On a phone a long title wraps to the frame's room, like an outcome, so
-    # the twin stays within NARROW_W and its text is not scaled under the floor.
-    tlim = NARROW_W - 2 * MARGIN - 2 * PANEL_PAD if mode == "narrow" else None
-    t_lines = [_wrap(p.title, ow, tlim) for p in panels]
+    # the twin stays within NARROW_W and its text is not scaled under the floor;
+    # there a title or outcome word wider than that room breaks (BL-970).
+    narrow = mode == "narrow"
+    tlim = NARROW_W - 2 * MARGIN - 2 * PANEL_PAD if narrow else None
+    wrap = _wrap_title if narrow else _wrap
+    t_lines = [wrap(p.title, ow, tlim) for p in panels]
+    words = [_widest_word(p.outcome) for p in panels]
     inner = max([MIN_PANEL_W] + cw
                 + [max(ow(t) for t in tl) for tl in t_lines]
-                + [_widest_word(p.outcome) for p in panels])
+                + ([min(w, tlim) for w in words] if narrow else words))
     fw = inner + 2 * PANEL_PAD
-    out_lines = [_wrap(p.outcome, ow, inner) for p in panels]
+    out_lines = [wrap(p.outcome, ow, inner) for p in panels]
     side = mode in ("side", "side-narrow")
     y = 0.0
     frames = []
@@ -1837,19 +1888,15 @@ def layout(shape, boxes, arrows, titles, direction=None, budget=NARROW_W):
         lanes = [[b for b in boxes if b.lane == 0],
                  [b for b in boxes if b.lane == 1]]
         # A lane title wider than the twin's room wraps, like an outcome, one
-        # line per TITLE_LINE_H; a single word wider than the room holds it.
+        # line per TITLE_LINE_H; a single word wider than the room breaks.
         tw = lambda t: text_width(t, TITLE_FS)
-        t_lines = [_wrap(t, tw, budget - 2 * MARGIN) for t in titles]
+        t_lines = [_wrap_title(t, tw, budget - 2 * MARGIN) for t in titles]
         title_w = max(tw(t) for tl in t_lines for t in tl)
         limit, prev = None, None
         while True:
             _fit_tb(boxes, limit)
             widest = max(b.w for b in boxes)
-            # A single title word wider than the budget cannot be wrapped: the
-            # target is then that word's width, or `over` would never reach 0
-            # and every label would be squeezed to one word per line.
-            over = (max(widest, title_w) + 2 * MARGIN
-                    - max(budget, title_w + 2 * MARGIN))
+            over = widest + 2 * MARGIN - budget
             if over <= 1e-9 or widest == prev:
                 break
             prev, limit = widest, widest - over
@@ -1948,8 +1995,9 @@ def drawings(shape, boxes, arrows, titles, direction=None, budget=NARROW_W):
             return main, (twin if twin.view[2] < main.view[2] else None)
         return main, None
     if SHAPE_ALIASES[shape] == "before-after":
-        # Its 390 px twin, only when it is the narrower of the two: a title
-        # word wider than a phone's column holds the twin as wide as it is.
+        # Its 390 px twin, only when it is the narrower of the two: a label
+        # word wider than a phone's column holds the twin as wide as it is (a
+        # title word breaks, `_wrap_title`).
         if main.view[2] > budget:
             twin = layout(shape, boxes, arrows, titles, "tb", budget)
             return main, (twin if twin.view[2] < main.view[2] else None)
