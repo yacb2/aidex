@@ -5,11 +5,11 @@
 # detached HEADs and repos with no knowable default are never named.
 #
 # Layer: CLI on real git repos (the decision is git state, visible at the script's output).
-# Run with: bash skills/worktree/scripts/test-primary-branch-check.sh
+# Run with: bash skills/worktree/tests/test-primary-branch-check.sh
 
 set -uo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/primary-branch-check.sh"
+SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../scripts" && pwd -P)/primary-branch-check.sh"
 failures=0 passes=0
 fail() { printf 'FAIL: %s\n' "$*"; failures=$((failures + 1)); }
 check() { if [ "$2" = 0 ]; then passes=$((passes + 1)); else fail "$1"; fi; }

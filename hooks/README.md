@@ -341,7 +341,7 @@ the newest reflog move to it. One line per checkout goes to both `additionalCont
 session that would commit) and `systemMessage` (the owner); nothing else prints. Every
 startup, no daily stamp: the point is the session that is about to commit. Fails open and
 silent. The same lines appear in `leftover-sweep.sh`. Test: `python3 hooks/test-primary-branch-nudge.py`
-(the judgement: `bash skills/worktree/scripts/test-primary-branch-check.sh`).
+(the judgement: `bash skills/worktree/tests/test-primary-branch-check.sh`).
 
 ## docker-orphan-nudge.sh — compose projects whose working directory is gone (SessionStart, startup)
 
