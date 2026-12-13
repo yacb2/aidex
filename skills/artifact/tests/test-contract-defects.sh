@@ -822,7 +822,11 @@ mkdir -p "$CORP/migrated"; cp "$SPECS/clean.spec.md" "$CORP/migrated/cproj__refu
 corpus clean
 err="$(AIDEX_PROBE_TIMEOUT=1 AIDEX_RENDER_PROBE="$TMP/probe-slow.sh" AIDEX_DEFECT_REGISTRY= \
   AIDEX_SPEC_CORPUS="$CORP" bash "$HERE/defect-gate.sh" --verbose 2>&1)"
-grep -q "^corpus: 0/1$" <<<"$err" && grep -q "cproj__clean.spec.md: render-probe timeout" <<<"$err" \
+# AIDEX_PROBE_TIMEOUT bounds every gate script of the page (defect_gate.py:78), so on a
+# loaded machine check-artifact can time out at 1 s too and is listed FIRST on the same line
+# ("check-artifact timeout, render-probe timeout, ..."; red in the 2026-12-13 full run at load
+# 46). The claim is that the probe timed out, wherever it sits in the list.
+grep -q "^corpus: 0/1$" <<<"$err" && grep -Eq "cproj__clean\.spec\.md: (.*, )?render-probe timeout" <<<"$err" \
   && ok "a probe past its timeout is an error, not clean — and the probe is what timed out" \
   || bad "slow probe: $(printf '%q' "$err")"
 # The page is built in a tree mirroring its project's profile, so that profile judges it: an
