@@ -891,13 +891,13 @@ write_index() {
   local drow
   if [[ -d "$dir/_deferred" ]]; then
     while IFS= read -r drow; do DEFERRED_SORTED+=("${drow#*$'\t'}"); done < <(
-      list_items "$dir/_deferred" | read_dir_fields "title,id,priority,updated,blocked_by,ready_when" \
+      list_items "$dir/_deferred" | read_dir_fields "title,id,priority,updated,blocked_by,ready_when,raise" \
         | awk -F'\037' '{
             n = split($1, p, "/")
             printf "%s\t- %s[%s](_deferred/%s) — %s · blocked_by: \"%s\"%s%s%s\n", ($5 == "") ? "0000-00-00" : $5, \
               ($3 == "") ? "" : "**" $3 "** · ", ($2 == "") ? "(untitled)" : $2, p[n], \
               ($4 == "") ? "P?" : $4, $6, ($7 == "") ? "" : " · ready_when: \"" $7 "\"", \
-              ($5 == "") ? "" : " · " $5, $8
+              ($5 == "") ? "" : " · " $5, (($8 == "" || $8 == "none") ? "" : " · " $8) $9
           }' | sort -r || true)
   fi
   rm -f "$COMP_TABLE"
@@ -1505,6 +1505,37 @@ if [[ $SET_TOUCHES -eq 1 || $SET_DEPENDS -eq 1 || -n "$RAISE$REVIEW" || $SET_TIC
   fi
 fi
 [[ -z "$ROUTED_SEG" ]] || log "$ITEM_ID recorded as an unconfirmed team finding (see the profile's Raise section)"
+
+# --touches overlap: one stderr line naming the other items (active, _deferred, dropped in
+# _archive; a done item is finished work) that list one of the same tokens. Exact match after
+# trimming; nothing is refused. Runs after define-item.sh so a rejected registration stays silent.
+if [[ $SET_TOUCHES -eq 1 ]]; then
+  # The new value goes through ENVIRON (awk -v re-reads backslash escapes); a stored value is
+  # trimmed, stripped of one pair of double or single quotes and, when double-quoted, un-escaped
+  # (yaml_escape wrote `\\` and `\"`), so both sides compare as the raw text the caller typed.
+  _ov="$(backlog_files "$BACKLOG_DIR" | OV_MINE="$TOUCHES" awk -v self="$ITEM_ID" '
+    function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
+    BEGIN {
+      n = split(ENVIRON["OV_MINE"], m, ","); for (i = 1; i <= n; i++) { t = trim(m[i]); if (t != "") want[t] = 1 }
+      while ((getline f) > 0) {
+        fm = 0; id = ""; st = ""; tc = ""
+        while ((getline s < f) > 0) {
+          if (s ~ /^---[[:space:]]*$/) { fm++; if (fm == 2) break; continue }
+          if (fm != 1) continue
+          v = s; sub(/^[^:]*:/, "", v); v = trim(v)
+          if (v ~ /^".*"$/) { v = substr(v, 2, length(v) - 2); gsub(/\\\\/, "\001", v); gsub(/\\"/, "\"", v); gsub(/\001/, "\\", v) }
+          else if (v ~ /^\x27.*\x27$/) v = substr(v, 2, length(v) - 2)
+          if (s ~ /^id:/) id = v; else if (s ~ /^status:/) st = v; else if (s ~ /^touches:/) tc = v
+        }
+        close(f)
+        if (id == "" || id == self || (f ~ /\/_archive\// && st != "dropped")) continue
+        k = split(tc, o, ",")
+        for (i = 1; i <= k; i++) { t = trim(o[i]); if ((t in want) && !((id, t) in seen)) { seen[id, t] = 1; hit[id] = hit[id] (hit[id] == "" ? "" : ", ") t } }
+      }
+      for (id in hit) printf "%s (%s)\n", id, hit[id]
+    }' | sort -t- -k2,2n | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')" || _ov=""
+  [[ -z "$_ov" ]] || warn "register-item: touches overlap with $_ov"
+fi
 
 # --origin sweep --worklist: append the item to the run's queue (class b, emergent). The
 # report reads only the queue, so an item that was registered but never appended was
