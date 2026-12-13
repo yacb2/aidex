@@ -228,6 +228,172 @@ const { chromium } = require(process.env.PW);
 out="$(bash "$PROBE" "$TMP/long-rail.html" 2>&1)"; rc=$?
 [[ $rc -eq 0 ]] && ok "long-rail is clean at 1280 and 390 px" || bad "long-rail exit $rc: $(grep '^DEFECT' <<<"$out")"
 
+echo "== no rail entry is cut in half at the list's edge above the copy bar (BL-923) =="
+# The list scrolls, but its window ended wherever the viewport put it: at 1280x900 an
+# entry straddled the edge, cut through the middle at the rule above "Copiar mis
+# respuestas" (rail-near-fit: the last one, "Notas generales", overflowing by half its
+# height; long-rail: an item halfway down). Measured as loaded at the page top at three
+# heights; at the page bottom, where the last entry must still be wholly in the window,
+# and there again after answering the last item and after Copy (each grows the copy bar's
+# status line and shrinks the list while it is scrolled); after a resize to 860 there;
+# back at the top, where the spy has scrolled the list up again; loaded at #Q18 (the spy
+# runs before the list is first fitted); and after a resize from 700 to 900. In every case
+# the entry the reader is at (aria-current) is wholly in the window, a resize from 700 to
+# 900 leaves the window the height a fresh load at 900 gets, and the page raises no error
+# event (a ResizeObserver that resizes what it observes does). The probe's content-cut treats a
+# scroller as a window by design (BL-522.4), so this is the rail's own measurement.
+( cd "$TMP" && python3 "$SCRIPTS/spec_build.py" "$FIX/rail-near-fit.spec.md" -o "$TMP/rail-near-fit.html" ) >/dev/null 2>&1 \
+  && ok "built rail-near-fit from its spec" || bad "spec_build.py failed on rail-near-fit.spec.md"
+railcut="$(PW="$module" node -e '
+const { chromium } = require(process.env.PW);
+const measure = () => {
+  const l = document.querySelector(".rail .raillist"), lt = l.getBoundingClientRect().top, edge = lt + l.clientHeight;
+  const items = [...l.querySelectorAll(".railitem")], last = items[items.length - 1].getBoundingClientRect();
+  const cut = items.filter(a => { const r = a.getBoundingClientRect(); return r.top < edge - 0.5 && r.bottom > edge + 0.5; })
+    .map(a => JSON.stringify(a.textContent.trim().slice(0, 24)) + "@" + Math.round(a.getBoundingClientRect().top) + "-" + Math.round(a.getBoundingClientRect().bottom) + "/edge" + Math.round(edge));
+  // what the window ends on: the lowest child wholly inside it (an entry, never a separator)
+  const ends = [...l.children].filter(e => e.getBoundingClientRect().bottom <= edge + 0.5).pop().className.split(" ")[0];
+  const cur = l.querySelector("[aria-current]"), cr = cur && cur.getBoundingClientRect();
+  const curIn = !!cur && cr.top >= lt - 0.5 && cr.bottom <= edge + 0.5;
+  return [l.scrollHeight > l.clientHeight, cut.length, last.bottom <= edge + 0.5, l.clientHeight, ends, curIn, window.__errs.length,
+          (cut.join(",") || "-") + (window.__errs.length ? " errors:" + JSON.stringify(window.__errs) : "")].join(" ");
+};
+// two frames: the scroll event (the rail spy) and the observer that sizes the list both run in one
+const settled = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+const scroll = async (p, y) => { await p.evaluate(y => window.scrollTo(0, y), y); await settled(p); };
+(async () => {
+  const b = await chromium.launch();
+  const open = async (h, url) => {
+    const p = await b.newPage({ viewport: { width: 1280, height: h } });
+    await p.addInitScript(() => { window.__errs = []; window.addEventListener("error", e => window.__errs.push(e.message)); });
+    await p.goto(url); await settled(p); return p;
+  };
+  for (const page of process.argv.slice(1)) {
+    const n = page.split("/").pop();
+    for (const h of [900, 860, 800]) {
+      const p = await open(h, "file://" + page);
+      console.log(n, "top" + h, await p.evaluate(measure));
+      if (h === 900) {
+        await scroll(p, 1e6);
+        console.log(n, "bottom900", await p.evaluate(measure));
+        await p.evaluate(() => { const r = document.querySelectorAll(".consult-item input[type=radio]"); r[r.length - 1].click(); });
+        await settled(p);
+        console.log(n, "answered900", await p.evaluate(measure));
+        await p.click("#consult-copy"); await settled(p);
+        console.log(n, "copied900", await p.evaluate(measure));
+        await p.setViewportSize({ width: 1280, height: 860 }); await settled(p);
+        console.log(n, "scrolled-resized860", await p.evaluate(measure));
+        await p.setViewportSize({ width: 1280, height: 900 }); await scroll(p, 1e6); await scroll(p, 0);
+        console.log(n, "back900", await p.evaluate(measure));
+      }
+      await p.close();
+    }
+    let p = await open(900, "file://" + page + "#Q18");
+    console.log(n, "hash900", await p.evaluate(measure));
+    await p.close();
+    p = await open(700, "file://" + page);
+    await p.setViewportSize({ width: 1280, height: 900 }); await settled(p);
+    console.log(n, "resized900", await p.evaluate(measure));
+    await p.close();
+  }
+  await b.close();
+})();' "$TMP/rail-near-fit.html" "$TMP/long-rail.html" 2>&1)"
+# one line per page and case: <page> <case> <list scrolls> <entries cut> <last entry in the window>
+# <list height> <ends on> <aria-current in the window> <error events> <which>
+# the list height of one page and case (bash 3.2 has no associative array)
+railh() { awk -v k="$1 $2" '$1 " " $2 == k { print $6 }' <<<"$railcut"; }
+while read -r pg cs sc nc lastin ch ends curin nerr which; do
+  [[ "$sc" == true ]] || bad "$pg $cs: the rail list does not scroll (precondition): $sc"
+  [[ "$cs" =~ ^(bottom|answered|copied)900$ ]] && { [[ "$lastin" == true ]] && ok "$pg $cs: the last rail entry is wholly in the list's window" \
+    || bad "$pg $cs: the last rail entry is not in the window"; }
+  [[ "$cs" == top* ]] && { [[ "$ends" == railitem ]] && ok "$pg $cs: the window ends on an entry" \
+    || bad "$pg $cs: the window ends on a $ends (a second rule over the copy bar's)"; }
+  [[ "$nc" == 0 ]] && ok "$pg $cs: no rail entry cut at the list's edge" || bad "$pg $cs: $nc rail entry cut at the list's edge: $which"
+  [[ "$curin" == true ]] && ok "$pg $cs: the current entry is in the window" || bad "$pg $cs: the aria-current entry is not wholly in the window"
+  [[ "$nerr" == 0 ]] && ok "$pg $cs: no error event" || bad "$pg $cs: $nerr error event(s): $which"
+done < <(grep -E '^(rail-near-fit|long-rail)\.html ' <<<"$railcut")
+[[ "$(grep -cE '^(rail-near-fit|long-rail)\.html ' <<<"$railcut")" -eq 20 ]] \
+  && ok "twenty rail measurements (two pages x ten cases)" || bad "rail measurement did not run: $railcut"
+for pg in rail-near-fit.html long-rail.html; do
+  got="$(railh "$pg" resized900)" want="$(railh "$pg" top900)"
+  [[ -n "$got" && "$got" == "$want" ]] && ok "$pg resized900: the list window is the height a fresh load gets ($want px)" \
+    || bad "$pg resized900: the list window is ${got:-?} px, a fresh load gets ${want:-?} px"
+done
+out="$(bash "$PROBE" "$TMP/rail-near-fit.html" 2>&1)"; rc=$?
+[[ $rc -eq 0 ]] && ok "rail-near-fit is clean at 1280 and 390 px" || bad "rail-near-fit exit $rc: $(grep '^DEFECT' <<<"$out")"
+
+echo "== a code span breaks between its path segments, not inside a word (BL-924) =="
+# At 390 px `overflow-wrap: anywhere` (p, li, a td.brk) cut filenames mid-word, e.g.
+# `invoice_generator_v|2/build...` in prose and `test_b|uild...` in a 3-column file table:
+# Chromium has no break opportunity after "_", "." or "/" (the `assets/illustrations/...`
+# path has only slashes). Each line break inside an inline code span must come right
+# after "_", ".", "/" or "-" (a "/" between two digits and a "-" before one do not count:
+# a date stays whole, BL-585), or else, as the fallback, on a line of the span that has no
+# such point to break at (the fixture's `averyvery...`); the page must not scroll sideways.
+# Spans that must stay on one line: a date, a short cell of a table (td.nw, BL-248), a code
+# block's line (it scrolls), and, after a resize from 390 to 844 px, every td.nw and th
+# whose 3-column table had dropped its no-wrap at 390. Chromium breaks at a <wbr> even under
+# nowrap and pre, so none may be left there.
+( cd "$TMP" && python3 "$SCRIPTS/spec_build.py" "$FIX/code-break.spec.md" -o "$TMP/code-break.html" ) >/dev/null 2>&1 \
+  && ok "built code-break from its spec" || bad "spec_build.py failed on code-break.spec.md"
+breaks="$(PW="$module" node -e '
+const { chromium } = require(process.env.PW);
+// one line per code span: <case> <where> <text> <status: whole|ok|bad> <breaks> <fallback breaks> <bad breaks>
+const spans = only => [...document.querySelectorAll(".main code")].map(c => {
+  const box = c.closest("pre, th, td, p, li"), where = box.tagName.toLowerCase() + (box.matches("td.nw") ? ".nw" : "");
+  if (only && !/^(td\.nw|th)$/.test(where)) return null;
+  const chars = [], tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  for (let n; (n = tw.nextNode());) for (let i = 0; i < n.nodeValue.length; i++) {
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+    const b = r.getClientRects()[0]; if (b) chars.push([n.nodeValue[i], b.top]);
+  }
+  const t = chars.map(x => x[0]).join("");
+  // a break before t[j] is allowed after _ . / - (not "/" between digits, not "-" before a digit)
+  const allowed = j => { const a = t[j - 1], d = /\d/.test(t[j]);
+    return a === "_" || a === "." || (a === "/" && !(d && /\d/.test(t[j - 2]))) || (a === "-" && !d); };
+  let start = 0, n = 0, fb = 0; const badAt = [];
+  chars.forEach((ch, i) => {
+    if (!i || ch[1] <= chars[i - 1][1] + 2) return;
+    n++;
+    if (!allowed(i)) {
+      let reach = false; for (let j = start + 1; j < i; j++) if (allowed(j)) reach = true;
+      if (reach) badAt.push(t.slice(Math.max(0, i - 6), i) + "|" + t.slice(i, i + 6)); else fb++;
+    }
+    start = i;
+  });
+  return [/^\d+(\/\d+)+$/.test(t) ? "date" : where, t.replace(/\s+/g, "~").slice(0, 24), !n ? "whole" : badAt.length ? "bad" : "ok", n, fb, badAt.join(",") || "-"].join(" ");
+}).filter(Boolean);
+(async () => {
+  const b = await chromium.launch();
+  let p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.goto("file://" + process.argv[1]);
+  for (const l of await p.evaluate(spans, false)) console.log("390", l);
+  await p.setViewportSize({ width: 844, height: 844 });
+  await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const l of await p.evaluate(spans, true)) console.log("390to844", l);
+  await b.close();
+})();' "$TMP/code-break.html" 2>&1)"
+nbreaks=0 nfb=0 nwhole=0 nresized=0
+while read -r cs where text status n fb badat; do
+  if [[ "$cs" == 390to844 || "$where" =~ ^(td\.nw|pre|date)$ ]]; then
+    [[ "$cs" == 390to844 ]] && nresized=$((nresized + 1)) || nwhole=$((nwhole + 1))
+    [[ "$status" == whole ]] && ok "$cs $where \`$text\` stays on one line" || bad "$cs $where \`$text\` wraps where it must not ($n break(s))"
+    continue
+  fi
+  nbreaks=$((nbreaks + n)) nfb=$((nfb + fb))
+  [[ "$status" != bad ]] && ok "$where \`$text\` breaks only between segments ($n break(s), $fb fallback)" \
+    || bad "$where \`$text\` breaks inside a word at 390 px where a segment break was on the line: $badat"
+done < <(grep -E '^390(to844)? ' <<<"$breaks")
+[[ $nwhole -ge 19 ]] && ok "the fixture has $nwhole code spans that must stay whole (precondition)" || bad "too few whole spans ($nwhole): $breaks"
+[[ $nbreaks -ge 20 && $nfb -ge 1 ]] && ok "the fixture's code spans break $nbreaks times at 390 px, $nfb as the fallback (precondition)" \
+  || bad "too few breaks to measure ($nbreaks, fallback $nfb): $breaks"
+grep -q '^390 td invoice_generator_v2.py ' <<<"$breaks" && grep -q '^390to844 td.nw invoice_generator_v2.py ' <<<"$breaks" && [[ $nresized -ge 6 ]] \
+  && ok "precondition: the 3-column table drops its no-wrap at 390 and takes it back at 844 ($nresized spans)" \
+  || bad "the resize precondition does not hold: $breaks"
+out="$(bash "$PROBE" "$TMP/code-break.html" 2>&1)"; rc=$?
+[[ $rc -eq 0 ]] && ok "code-break is clean at 1280 and 390 px (no page scroll, nothing spills)" \
+  || bad "code-break exit $rc: $(grep '^DEFECT' <<<"$out")"
+
 echo "== the kit's own rows pass clean (must-pass, Phase 5) =="
 # kit-rows.html is B-R-2's key/value ledger, the same ledger at 390 px, long
 # unbreakable paths in a list and in prose, and a page taller than the viewport.

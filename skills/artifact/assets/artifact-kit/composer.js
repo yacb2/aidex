@@ -822,12 +822,57 @@
       while (next && !next.classList.contains('railitem')) next = next.nextElementSibling;
       var bottom = top + cr.height;
       if (next) bottom = Math.min(next.getBoundingClientRect().bottom - lr.top + list.scrollTop, top + list.clientHeight);
-      if (top < list.scrollTop) list.scrollTop = top;
+      /* Going up, the current entry's top stays in view and the window's lower
+       * edge, the one over the copy bar, still lands under a whole entry (BL-923). */
+      if (top < list.scrollTop) snap(top);
       else if (bottom > list.scrollTop + list.clientHeight) {
         list.scrollTop = bottom - list.clientHeight;
       }
     }
 
+    /* BL-923: the list's window ends on a whole entry. It scrolled, but its height
+     * was whatever the viewport left, so at 1280x900 an entry was cut through the
+     * middle at the rule above the copy button (the last one, "Notas generales",
+     * when the list overflowed by half an entry). Capped at the bottom of the last
+     * entry that fits from the top, so the unscrolled window ends on one too; going
+     * down, the spy above scrolls it to the bottom of an entry. A refit while the
+     * list is scrolled re-snaps it with the current entry's bottom kept in view (its
+     * top stays above the snapped edge): an answer or Copy grows the status line
+     * under it at the page bottom and left the last entry cut. Run when anything else in the rail changes size (its first layout;
+     * the copy bar's status line or send button) and on a window resize, which the
+     * rail's other parts do not see. Never on the list's own box: resizing what a
+     * ResizeObserver watches from its callback raises a loop error on the page. */
+    function fitList() {
+      var s = list.scrollTop;
+      list.style.maxHeight = '';
+      list.style.maxHeight = lastBottom(list.clientHeight) + 'px';
+      if (current) {
+        s = Math.max(s, current.getBoundingClientRect().bottom - list.getBoundingClientRect().top
+                        + list.scrollTop - list.clientHeight);
+      }
+      snap(s);
+    }
+
+    /* Scrolls the list as near `s` as keeps its lower edge under a whole entry. */
+    function snap(s) {
+      list.scrollTop = lastBottom(s + list.clientHeight) - list.clientHeight;
+    }
+
+    /* The bottom of the lowest entry ending at or above `y`, measured from the top
+     * of the list's content, not of its scrolled window. Entries only: a window
+     * ending on a separator drew it as a second rule over the copy bar's. */
+    function lastBottom(y) {
+      var top = list.getBoundingClientRect().top - list.scrollTop, fit = 0;
+      [].forEach.call(list.querySelectorAll('.railitem'), function (e) {
+        var b = e.getBoundingClientRect().bottom - top;
+        if (b <= y) fit = b;
+      });
+      return fit;
+    }
+
+    var ro = new ResizeObserver(fitList);
+    [].forEach.call(list.parentNode.children, function (c) { if (c !== list) ro.observe(c); });
+    window.addEventListener('resize', fitList);
     window.addEventListener('scroll', markCurrent, { passive: true });
     markCurrent();
   }
@@ -1997,6 +2042,38 @@
     });
   }
 
+  /* BL-924: an inline code span breaks between the segments of a name. Chromium has
+   * no break opportunity after "_", "." or "/", so the kit's `overflow-wrap: anywhere`
+   * cut a filename mid-word at 390 px (`invoice_generator_v|2`, `wat|ercolors`). A
+   * <wbr> after each of the three is one, and `anywhere` then falls back only for a
+   * segment wider than its line. "-" is one already; a "/" between
+   * two digits gets none, so a date stays whole (as fitTables() keeps it, BL-585).
+   * Here and not in the builder: every page gets it, a wrapped HTML body included,
+   * and the built source keeps the text an author and the checks read. <wbr> adds no
+   * text. Not where the text must not wrap (a <pre>, a pill, an author's nowrap, a
+   * table cell marked `.nw`, a no-wrap th): Chromium breaks at a <wbr> even under
+   * `white-space: nowrap`. A table's cells change that with the width, so each `.tw`
+   * is done by fitTables()' mark(), which drops these and puts them back on every
+   * run (`root` is that table); the document pass at load does the rest, and finds
+   * nothing left to split in a table mark() has done. */
+  function breakCode(root) {
+    root.querySelectorAll('code').forEach(function (c) {
+      if (/^(nowrap|pre)$/.test(getComputedStyle(c).whiteSpace)) return;
+      var walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), t, nodes = [];
+      while ((t = walker.nextNode())) nodes.push(t);
+      nodes.forEach(function (n) {
+        for (var i = n.nodeValue.length - 1; i > 0; i--) {
+          var v = n.nodeValue;
+          if ('_./'.indexOf(v.charAt(i - 1)) === -1) continue;
+          if (v.charAt(i - 1) === '/' && /\d/.test(v.charAt(i - 2)) && /\d/.test(v.charAt(i))) continue;
+          var w = document.createElement('wbr');
+          w.className = 'kit-code';
+          n.parentNode.insertBefore(w, n.splitText(i));
+        }
+      });
+    });
+  }
+
   /* Data tables (BL-248): a short cell — a number, a date, a path — never
    * wraps, so a 12-column table scrolls instead of breaking "2026-08-21" in
    * two; prose cells still wrap. `.overflows` lets the stylesheet draw the
@@ -2026,7 +2103,7 @@
       var mark = function () {
         /* BL-585: drop the previous run's break hints BEFORE measuring (they change the
          * width) and re-join the split text, so every run starts from the same DOM. */
-        [].slice.call(tw.querySelectorAll('wbr.kit-slash')).forEach(function (w) { w.remove(); });
+        [].slice.call(tw.querySelectorAll('wbr.kit-slash, wbr.kit-code')).forEach(function (w) { w.remove(); });
         cells.forEach(function (c) { c.normalize(); c.classList.remove('brk'); });
         tds.forEach(function (td) { td.classList.toggle('nw', td.textContent.trim().length <= 24); });
         if (cols <= 3 && tw.scrollWidth > tw.clientWidth + 1) {
@@ -2061,6 +2138,7 @@
             }
           });
         });
+        breakCode(tw);
         tw.classList.toggle('overflows', tw.scrollWidth > tw.clientWidth + 1);
       };
       mark();
@@ -3376,6 +3454,7 @@
   gallery();
 
   fitTables();
+  breakCode(document);
   if (items.length) {
     addOtherChoices();
     addAskRows();
