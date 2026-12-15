@@ -278,6 +278,13 @@ window.addEventListener('load', function () {
     });
     document.getElementById('consult-copy').click();
     document.title = 'SENT|PASTE=' + captured.replace(/[|<>\n]/g, ' ');
+  } else if (q.indexOf('phase=gfill') !== -1) {
+    /* The block's own note, for the cell where a rebuild of the same round
+     * retitles the block after the note was sent. */
+    var gn = document.querySelector('#G1 .group-notes textarea');
+    gn.value = 'block-note-sent-456';
+    gn.dispatchEvent(new Event('input', { bubbles: true }));
+    document.title = 'GFILLED';
   } else if (q.indexOf('phase=retype') !== -1) {
     /* Editing an item after sending it un-sends it: the sent flag is derived by
      * comparing the copied fingerprint against the CURRENT body on every save,
@@ -758,7 +765,8 @@ window.addEventListener('load', function () {
        * notes after the separator. Read as the ORDER of rail entries. */
       + '|RAIL_ORDER=' + [].map.call(document.querySelectorAll('#raillist .railitem'), function (a) {
           return (a.classList.contains('grp') ? 'G:' : a.classList.contains('sub') ? 'sub:' : a.classList.contains('sec') ? 'sec:' : 'item:') + a.getAttribute('href');
-        }).join(',');
+        }).join(',')
+      + '|GNOTE=' + ((document.querySelector('#G1 .group-notes textarea') || {}).value || '');
   }
 });
 </script>
@@ -1658,6 +1666,48 @@ t="$(run 'phase=verify')"
 # silently reverting the whole rule to the v6 behaviour.
 [[ "$t" == *"ROUND="[0-9]* ]] \
   || fail "BL-241: the page carries no consult-round marker: $t"
+
+# ---- a SENT answer survives a rebuild of its own round that rewords it ------
+#
+# The reported case (a consultation page, rounds 2 and 3): the page opens before
+# the grader, the reader answers and sends while it grades, and the grader-fix
+# rebuild rewords one question; open-page.sh reloads the tab and that question
+# shows unmarked, so the reader cannot tell whether it went. It did: the reply
+# was complete. The fingerprint that drops a reworded question's answer (BL-190)
+# guards an answer the reader would still send; a sent one is already with the
+# session, and inside its own round the rebuild is the same round's page.
+rm -rf "$TMP/profile"
+write_body "$Q1_V1"
+wrap_page
+t="$(run 'phase=fill')"
+[[ "$t" == *FILLED* ]] || fail "the fill phase did not run before the sent-rebuild probe: $t"
+t="$(run 'phase=send')"
+[[ "$t" == *SENT* ]] || fail "the send phase did not run before the sent-rebuild probe: $t"
+write_body "$Q1_V2"                         # the grader's fix rewords Q1, same round
+wrap_page
+t="$(run 'phase=verify')"
+[[ "$t" == *"RESTORED=persisted-answer-123"* && "$t" == *"MARK=A"* ]] \
+  || fail "a SENT answer was dropped when a rebuild of its own round reworded the question — the reader sees it unanswered after sending it: $t"
+[[ "$t" == *"su pregunta cambió"* ]] \
+  && fail "a SENT answer restored in its own round was still reported as dropped for a changed question: $t"
+# The block note is fingerprinted by the block's title, and --prev lets a block
+# be retitled (only item titles are held), so the same fix round can drop it.
+rm -rf "$TMP/profile"
+write_body "$Q1_V1"
+wrap_page
+t="$(run 'phase=gfill')"
+[[ "$t" == *GFILLED* ]] || fail "the gfill phase did not run: $t"
+run 'phase=send' >/dev/null
+gopen_kept="$gopen"
+gopen="${gopen//data-title=\"The context\"/data-title=\"The shared context\"}"
+write_body "$Q1_V1"                         # the grader's fix retitles the block, same round
+gopen="$gopen_kept"
+wrap_page
+t="$(run 'phase=verify')"
+[[ "$t" == *"GNOTE=block-note-sent-456"* ]] \
+  || fail "a SENT block note was dropped when a rebuild of its own round retitled the block: $t"
+write_body "$Q1_V1"
+wrap_page
 
 # ---- the v6 -> v7 upgrade never blanks a reader who is mid-thread -----------
 #

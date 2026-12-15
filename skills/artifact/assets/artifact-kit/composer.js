@@ -1402,6 +1402,10 @@
     if (copied[key] === fnv(text)) s.x = 1;
   }
   function isSpent(s) { return !!(s.x && s.r && ROUND && s.r !== ROUND); }
+  /* Sent inside THIS round: the session already holds the answer, so a rebuild of
+   * the same round that rewords its question or retitles its block (a grader fix
+   * landing while the reader answered) restores it rather than show it unanswered. */
+  function sentThisRound(s) { return !!(s.x && s.r && ROUND && s.r === ROUND); }
 
   function snapshotItem(el) {
     var s = { m: [] }, any = false;
@@ -1481,7 +1485,7 @@
          * not discarded: upgrading the kit must not blank answers a reader
          * already typed, and the first input event re-saves the entry with a
          * fingerprint. */
-        if (s.h && s.h !== questionHash(el) && !legacyNotesMatch(el, s.h)) { stale++; return; }
+        if (s.h && s.h !== questionHash(el) && !legacyNotesMatch(el, s.h) && !sentThisRound(s)) { stale++; return; }
         /* Both rounds must be known before this can drop anything: an entry
          * saved before rounds existed has no `r`, and a page that predates the
          * marker has no ROUND. Either way the answer comes back, because
@@ -1530,7 +1534,7 @@
         try {
           var s = data[groupKey(g)];
           if (!s || !s.a || !s.a[0] || !s.a[0].trim()) return;
-          if (s.h && s.h !== groupTitleHash(g)) { stale++; return; }
+          if (s.h && s.h !== groupTitleHash(g) && !sentThisRound(s)) { stale++; return; }
           if (isSpent(s)) { spent++; return; }
           groupNoteBox(g).value = s.a[0];
           n++;

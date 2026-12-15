@@ -219,7 +219,7 @@ on the HTML route) has passed `check-artifact`:
    and why.
 3. Score 9 or more: hand over. Under 9: fix the defects its FIXES list names, then run
    the loop again — **at most 3 rounds**. The page is already open (step 1): the rounds run after the open, so after each fix round's rebuild re-run `open-page.sh`
-   (the hook allows it once the page is newer than at the last open); it reloads the same tab instead of adding one and the reader's marks stay. Still under 9 after the third: hand over with
+   (the hook allows it once the page is newer than at the last open); it reloads the same tab instead of adding one and the reader's marks stay. A reply that arrives during the loop ends it: run `save-reply.sh`, then build the next round over the reply, and rebuild nothing more of the answered round (any rebuild after `save-reply.sh` opens the next round, and the reader's sent answers then show blank in the reloaded tab). Still under 9 after the third: hand over with
    the grader's remaining deductions stated in the reply, never silently.
 
 `model-policy: per-stage`: the grader pins its own model (`agents/artifact-grader.md`,
