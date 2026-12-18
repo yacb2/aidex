@@ -16,7 +16,7 @@ Test-driven bug fixing methodology that ensures every fix includes a regression 
 
 ## Core Principle
 
-**Every bug fix MUST include a regression test.** The test is written BEFORE the fix and must fail first (RED), then pass after the fix (GREEN).
+**Every bug fix includes a regression test**, because a fix without one leaves nothing to show the bug is gone or to catch its return. The test is written before the fix and fails first (RED), then passes after the fix (GREEN).
 
 ## Workflow
 

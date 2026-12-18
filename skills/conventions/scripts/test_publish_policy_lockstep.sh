@@ -37,8 +37,8 @@ done
 # ---------- (1) both surfaces still gate on an explicit ask ----------
 grep -qiE 'only.*when explicitly asked|explicitly asked to share' "$RULE" \
   || fail "(1) 02-local-first-artifacts.md no longer gates publishing on an explicit user ask"
-grep -qiE 'NEVER call the .?Artifact.? tool unprompted' "$DASH" \
-  || fail "(1) skills/artifact/SKILL.md no longer forbids calling the Artifact tool unprompted"
+grep -qiE 'Call the .?Artifact.? tool only when the user asks to publish' "$DASH" \
+  || fail "(1) skills/artifact/SKILL.md no longer limits the Artifact tool to an explicit ask to publish"
 
 # ---------- (2) the override is declared, not merely asserted ----------
 # The rule must name the thing it overrides AND say it wins. Both halves are required:

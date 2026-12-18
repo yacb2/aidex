@@ -241,9 +241,9 @@ Rendering and report-writing are both **on demand** — the skill produces a pag
 when the user asks for one (a board sub-action, an artifact/report request, or
 "show this as a page"). Publishing that page is a separate, explicit ask.
 
-- **NEVER call the `Artifact` tool unprompted.** Publishing a render as a Claude
-  Code Artifact is *always* an explicit user ask, never automatic — not on
-  render, not "to be helpful".
+- **Call the `Artifact` tool only when the user asks to publish.** It puts the page
+  at a URL, so publishing a render as a Claude Code Artifact is always an explicit
+  user ask, never automatic: not on render, not "to be helpful".
 - If the user **does** ask to publish: use the native `Artifact` tool when it is
   available (the page is self-contained and publishes unchanged); if it is not
   available, point the user at the local `file://` path instead.
