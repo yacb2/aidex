@@ -157,6 +157,8 @@ If `.context/` exists but is missing standard directories, suggest them:
 
 ## Output Format
 
+The main session reads these lines by position. Write them as plain text exactly in this shape, one finding per line: no table, no heading, nothing before `DOMAIN:`.
+
 Return ONE block per domain scanned:
 
 ```

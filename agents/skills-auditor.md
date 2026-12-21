@@ -79,6 +79,8 @@ Read conventions: `${CLAUDE_PLUGIN_ROOT}/skills/conventions/references/skill-con
 
 ## Output Format
 
+The main session reads these lines by position. Write them as plain text exactly in this shape, one finding per line: no table, no heading, nothing before `DOMAIN:`.
+
 ```
 DOMAIN: skills
 INVENTORY: [N skills found across all scopes]
