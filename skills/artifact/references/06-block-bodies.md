@@ -302,7 +302,7 @@ panel; an invalid tree or row body; `dir=` on a compare.
 ::: figure {#f1 src="figures/estado-hoy.svg" title="El campo, hoy y con la propuesta"}
 :::
 
-::: figure {src="figures/pantalla.png" alt="La lista con una sola fila" title="…"}
+::: figure {src="figures/pantalla.png" alt="La lista con una sola fila" title="…" look="…"}
 :::
 ```
 
@@ -318,6 +318,13 @@ the page here, still on the spec route. It has **no body** — the drawing is th
   inline SVG carries its own text.
 - `title` is the `<figcaption>`, as on `chart` and `diagram`. `#id` and classes land on
   the `<figure>`.
+- `look="…"` (BL-1017) is one sentence on what to look at, drawn as a "Qué mirar" /
+  "What to look at" line above the image. A `.png`/`.jpg` inside an `item` **requires
+  `title` and `look`**: it is a screenshot the reader rules on.
+- `side=yes` (BL-1017) on a figure of a run of exactly two adjacent figures in an `item`
+  draws the two side by side; without it every figure of an item is alone at full width.
+  Refused on a run of one or of three or more, and outside an `item`
+  (`figures.md` § Screenshots for approval).
 - `highlight="x,y,w,h"` (BL-619, `.png`/`.jpg` only) outlines one region in the **image's
   own pixels** (x, y from the top-left): four plain numbers, inside the image (touching
   the far edge is allowed), refused otherwise and on an `.svg`.

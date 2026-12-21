@@ -63,6 +63,10 @@ workaround for a row's wrapping. A pinned figure the brief gives as an
 `.svg` or a screenshot path — `aidex:figure-sonnet`'s output — is embedded with
 `::: figure {src="<path relative to the spec>" title="…"}`; you never paste its markup
 into the spec. A figure that illustrates one decision goes inside that `item`.
+Screenshots the owner approves are one `figure` per screen, never a contact sheet of
+several screens in one image; each carries `title=` and `look=` and shows alone at full
+width, `side=yes` only for a pair that reads as one (`figures.md` § Screenshots for
+approval, BL-1017).
 
 ## Step 2 — write the spec
 

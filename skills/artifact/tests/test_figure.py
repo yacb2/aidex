@@ -32,6 +32,7 @@ Stdlib only, no runner: `python3 test_figure.py`, prints OK, exits 0.
 import base64
 import hashlib
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -109,7 +110,7 @@ def run_highlight(tmp):
     write(tmp, "figures/big.png", png_of(200, 100))
 
     def fig(extra, src="figures/big.png"):
-        return ('::: figure {#f1 src="%s" alt="la lista" %s}\n:::\n'
+        return ('::: figure {#f1 src="%s" alt="la lista" title="La lista" look="el contorno" %s}\n:::\n'
                 % (src, extra))
 
     html = build(fig('highlight="20,10,60,30"'), base_dir=tmp)
@@ -167,8 +168,8 @@ def run_highlight(tmp):
           and '<div class="gal' not in html and 'max-width' not in html
           and 'left:5%;top:20%;width:15%;height:40%' in html, html[:900])
     two = ('::: item {#Q1 title="T"}\n¿Cuál?\n\n'
-           '::: figure {src="figures/big.png" alt="a" highlight="20,10,60,30"}\n:::\n\n'
-           '::: figure {src="figures/tall.png" alt="b" highlight="10,200,50,50"}\n:::\n\n'
+           '::: figure {src="figures/big.png" alt="a" title="Captura" look="el contorno" highlight="20,10,60,30"}\n:::\n\n'
+           '::: figure {src="figures/tall.png" alt="b" title="Captura" look="el contorno" highlight="10,200,50,50"}\n:::\n\n'
            '- A — uno\n- B — dos\n:::\n')
     html = build(two, base_dir=tmp)
     grid = html.split('<div class="gal shots"', 1)[-1].split("\n</div>\n", 1)[0]
@@ -184,7 +185,8 @@ def run_zoom(tmp):
     write(tmp, "figures/big.png", png_of(200, 100))
     write(tmp, "figures/a.svg", SVG)
     def one(extra, src="figures/big.png"):
-        alt = ' alt="la lista"' if src.endswith(".png") else ""
+        alt = (' alt="la lista" title="La lista" look="el contorno"'
+               if src.endswith(".png") else "")
         return '::: figure {src="%s"%s %s}\n:::\n' % (src, alt, extra)
     html = build(one('zoom=yes'), base_dir=tmp)
     check("page-level png with zoom=yes: the <figure> carries data-viewer",
@@ -778,66 +780,97 @@ def run(tmp):
 
 
 def run_shots(tmp):
-    """BL-493/BL-626: an item's figures (raster or svg) written together are one
-    `.gal.shots` grid (2-4 columns by count); a lone figure stays full width and
-    carries `data-viewer`;
-    and the page built from such an item passes the contract (an item with a
-    `.gal` is NOT judged as a gallery row)."""
+    """BL-493/BL-626, BL-1017 (owner 2026-12-21): an item's figures (raster or
+    svg) written together share one `.gal.shots` viewer walk, but each figure is
+    drawn ALONE at the column's full width (`data-cols="1"`): a grid of small
+    thumbnails asked for approval was unreadable. `side=yes` puts exactly two
+    side by side (`data-cols="2"`), for a pair that only makes sense together.
+    A raster figure in an item carries its label (`title=`) and what to look
+    at (`look=`). A lone figure stays full width and carries `data-viewer`; the
+    page built from such an item passes the contract (an item with a `.gal` is
+    NOT judged as a gallery row)."""
     write(tmp, "figures/a.svg", SVG + "\n")
     for n in "1234567":
         write(tmp, "figures/s%s.png" % n, PNG)
 
-    def item(*figs):
+    def fig(f, extra=""):
+        raster = "" if f.endswith(".svg") else (
+            ' alt="c" title="Captura %s" look="el borde de %s"' % (f, f))
+        return '::: figure {src="figures/%s"%s%s}\n:::\n\n' % (f, raster, extra)
+
+    def item(*figs, side=False):
         return ('::: item {#Q1 title="T"}\n¿Cuál?\n\n%s\n- A — uno\n- B — dos\n:::'
-                % "".join('::: figure {src="figures/%s"%s}\n:::\n\n'
-                          % (f, "" if f.endswith(".svg") else ' alt="c"')
-                          for f in figs))
+                % "".join(fig(f, " side=yes" if side else "") for f in figs))
 
     print()
-    print("== an item's images: a thumbnail grid (BL-493) ==")
-    html = build(item("s1.png", "s2.png", "s3.png", "s4.png"), base_dir=tmp)
+    print("== an item's images: each alone at full width (BL-1017) ==")
+    html = build(item("s1.png", "s2.png", "s3.png", "s4.png", "s5.png"), base_dir=tmp)
     grid = html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
-    check("four rasters are one grid of four figures, four columns",
-          html.count('<div class="gal shots" data-cols="4">') == 1
-          and grid.count("<figure") == 4, html[:400])
+    check("five rasters are one viewer walk of five figures, ONE column",
+          html.count('<div class="gal shots" data-cols="1">') == 1
+          and grid.count("<figure") == 5, html[:400])
     check("...between the question and the options",
           html.index("¿Cuál?") < html.index("gal shots") < html.index('type="radio"'))
-    for n, cols in ((2, 2), (3, 3), (5, 4), (7, 4)):
+    for n in (2, 3, 4, 7):
         html = build(item(*["s%d.png" % i for i in range(1, n + 1)]), base_dir=tmp)
-        check("%d rasters make %d columns" % (n, cols),
-              'class="gal shots" data-cols="%d"' % cols in html)
+        check("%d rasters stay one column, never a thumbnail grid" % n,
+              'class="gal shots" data-cols="1"' in html
+              and not re.search(r'data-cols="[2-9]"', html))
+    html = build(item("s1.png"), base_dir=tmp)
+    check("each raster shows its label and what to look at",
+          "<figcaption>Captura s1.png</figcaption>" in html
+          and '<p class="gal-look"><strong>Qué mirar:</strong> el borde de s1.png</p>' in html,
+          html[:600])
+    check("...the look line before the image, the label after it",
+          html.index("gal-look") < html.index("<img") < html.index("<figcaption>"))
+    html = build(item("s1.png", "s2.png", side=True), base_dir=tmp)
+    check("side=yes on a pair: two side by side",
+          'class="gal shots" data-cols="2"' in html, html[:400])
+    pair = item("s1.png", "s2.png").replace('look="el borde de s2.png"', 'look="el borde de s2.png" side=yes')
+    check("side=yes on one figure of the pair is enough",
+          'class="gal shots" data-cols="2"' in build(pair, base_dir=tmp))
+    refused("side=yes on a run of three: side by side holds two",
+            item("s1.png", "s2.png", "s3.png", side=True), tmp, 4, "side=yes", "two")
+    refused("side=yes on a lone figure", item("s1.png", side=True), tmp, 4, "side=yes", "two")
+    refused("side=yes outside an item",
+            '::: masthead {visual="svg"}\n# T\n\nUna página.\n:::\n\n'
+            + fig("s1.png", " side=yes"), tmp, 7, "side=yes")
+    refused("a raster in an item with no look=",
+            item("s1.png").replace(' look="el borde de s1.png"', ""), tmp, 4, "look=")
+    refused("a raster in an item with no title=",
+            item("s1.png").replace(' title="Captura s1.png"', ""), tmp, 4, "title=")
     html = build(item("s1.png"), base_dir=tmp)
     check("one raster stays a lone full-width figure, marked for the viewer (BL-626)",
-          'class="gal' not in html and html.count("<figure") == 1
+          'class="gal shots' not in html and html.count("<figure") == 1
           and html.count("<figure data-viewer") == 1)
     html = build(item("a.svg"), base_dir=tmp)
     check("one svg stays a lone full-width figure, marked for the viewer (BL-626)",
-          'class="gal' not in html and html.count("<figure data-viewer") == 1)
+          'class="gal shots' not in html and html.count("<figure data-viewer") == 1)
     html = build(item("a.svg", "s1.png"), base_dir=tmp)
     grid = html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
-    check("an svg and one raster are one mixed grid of two, in written order (BL-626)",
-          'class="gal shots" data-cols="2"' in html and grid.count("<figure") == 2
+    check("an svg and one raster are one mixed walk of two, in written order (BL-626)",
+          'class="gal shots" data-cols="1"' in html and grid.count("<figure") == 2
           and grid.index("<svg") < grid.index("<img") and "data-viewer" not in html, html[:500])
     html = build(item("s1.png", "a.svg", "s2.png"), base_dir=tmp)
     grid = html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
-    check("an svg between two rasters stays inside the one grid of three (BL-626)",
-          'class="gal shots" data-cols="3"' in html and grid.count("<figure") == 3
+    check("an svg between two rasters stays inside the one walk of three (BL-626)",
+          'class="gal shots" data-cols="1"' in html and grid.count("<figure") == 3
           and grid.index("<img") < grid.index("<svg") < grid.rindex("<img"), html[:500])
-    prose = ('::: item {#Q1 title="T"}\n¿Cuál?\n\n::: figure {src="figures/s1.png" alt="c"}\n:::\n\n'
-             'Una frase entre las dos.\n\n::: figure {src="figures/s2.png" alt="c"}\n:::\n\n- A — uno\n- B — dos\n:::')
+    prose = ('::: item {#Q1 title="T"}\n¿Cuál?\n\n' + fig("s1.png")
+             + 'Una frase entre las dos.\n\n' + fig("s2.png") + '- A — uno\n- B — dos\n:::')
     html = build(prose, base_dir=tmp)
-    check("prose between two rasters splits the run: no grid, order kept",
-          'class="gal' not in html and html.count("<figure") == 2
+    check("prose between two rasters splits the run: no walk, order kept",
+          'class="gal shots' not in html and html.count("<figure") == 2
           and html.index("<img") < html.index("Una frase entre las dos.")
           < html.rindex("<img"), html[:500])
     html = build(item("s1.png", "s2.png", "a.svg"), base_dir=tmp)
     grid = html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
-    check("two rasters then an svg: the grid holds all three (BL-626)",
+    check("two rasters then an svg: the walk holds all three (BL-626)",
           grid.count("<figure") == 3 and "<svg" in grid)
     html = build(item("s1.png", "s2.png").replace("- A — uno", "::: chart {type=bar title=\"c\"}\nx,1\n:::\n\n- A — uno"),
                  base_dir=tmp)
-    check("a chart after the figures is not a figure: it ends the run, outside the grid",
-          'data-cols="2"' in html and "<svg" not in html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
+    check("a chart after the figures is not a figure: it ends the run, outside the walk",
+          'data-cols="1"' in html and "<svg" not in html.split('<div class="gal shots"', 1)[-1].split("</div>", 1)[0]
           and "<svg" in html)
 
     spec = write(tmp, "shots.spec.md", ('::: masthead {visual="none: capturas, no dibujo"}\n'
@@ -847,7 +880,7 @@ def run_shots(tmp):
     out = os.path.join(tmp, "reports", "shots.html")
     r = subprocess.run([sys.executable, BUILD, spec, "-o", out],
                        capture_output=True, text=True, cwd="/")
-    check("the page with the grid passes check-artifact (not a gallery row)",
+    check("the page with the walk passes check-artifact (not a gallery row)",
           r.returncode == 0, (r.stdout + r.stderr)[-500:])
     spec = write(tmp, "mixed.spec.md", ('::: masthead {visual="none: capturas, no dibujo"}\n'
         '# Mixta\n\nUna página con una cuadrícula png + svg.\n:::\n\n::: group {#G title="Grupo"}\n%s\n:::\n\n'
@@ -855,8 +888,8 @@ def run_shots(tmp):
     out = os.path.join(tmp, "reports", "mixed.html")
     r = subprocess.run([sys.executable, BUILD, spec, "-o", out],
                        capture_output=True, text=True, cwd="/")
-    check("the page with a mixed png+svg grid passes check-artifact (BL-626)",
-          r.returncode == 0 and 'class="gal shots" data-cols="2"' in open(out, encoding="utf-8").read(),
+    check("the page with a mixed png+svg walk passes check-artifact (BL-626)",
+          r.returncode == 0 and 'class="gal shots" data-cols="1"' in open(out, encoding="utf-8").read(),
           (r.stdout + r.stderr)[-500:])
 
 

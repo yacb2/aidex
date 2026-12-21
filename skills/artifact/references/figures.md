@@ -5,6 +5,7 @@ Moved out of `02-local-first-artifacts.md`. Read this file before adding a figur
 ## Contents
 
 - [The figure ladder: which block draws a figure](#the-figure-ladder-which-block-draws-a-figure)
+- [Screenshots for approval: each one alone, at full width](#screenshots-for-approval-each-one-alone-at-full-width)
 - [An embedded `<style>` is a stylesheet in the PAGE, not in the figure](#an-embedded-style-is-a-stylesheet-in-the-page-not-in-the-figure)
 - [Figures: the checker estimates, the browser measures](#figures-the-checker-estimates-the-browser-measures)
 - [Scripts behind the figure blocks (internal)](#scripts-behind-the-figure-blocks-internal)
@@ -32,6 +33,33 @@ with `::: figure {src="…" title="…"}`. Nobody inlines SVG in a spec.
 | one field, control, component or section | the crop of that thing | the crop itself is the focus |
 | context: a whole 404, a page inside the app shell, a whole form | the full uncropped capture | outline it on the full image (`highlight` with a `.regions.json`, `04-block-vocabulary.md` § gallery rows), never crop |
 | a wide capture drawn small at 390 px (`raster-shrunk`) | the full capture in a zoomable figure (`::: figure {… zoom=yes}`; automatic inside an `item`, the option is for one in a `group` or at page level) | crop only if it is a single-element shot |
+
+### Screenshots for approval: each one alone, at full width
+
+Owner decision 2026-12-21 (BL-1017), after a round asked him to approve five style packs
+as two contact sheets drawn side by side: "cuando me pidas aprobar capturas, me las tienes
+que dar por separado ... aparecen tan pequeñas que no puedo distinguir las imágenes".
+
+When an item asks the reader to approve or pick how something looks, every image it asks
+about is legible where it sits:
+
+| Rule | How the kit holds it |
+|---|---|
+| One `figure` per screen (per pack, per mode, per state), never a contact sheet that pastes several screens into one image | the author's: the grader caps the page at 8 on a sheet |
+| Each figure alone at the content column's full width, at its own aspect ratio | the builder writes adjacent figures of an item as one `.gal.shots` run with `data-cols="1"`; a lone one stays full width |
+| Two side by side only when the pair reads as one (before/after, light/dark of one screen) | `side=yes` on a figure of a run of exactly two (`data-cols="2"`); any other run with `side=yes`, or one outside an item, is refused |
+| Each carries its label and what to look at | a png/jpg in an item without `title=` (the caption) or `look=` (a "Qué mirar" line above the image) is refused |
+| Each opens full size on click | every figure of an item opens the "Ampliar" viewer; Left/Right page through the run |
+
+Many screens to approve (five packs in light and dark) are a run of full-width figures,
+grouped by a sentence between runs ("Primero /dev/brand-theme ...") or split across items,
+one item per screen when each is its own decision. A `gallery` block (before/after rows) is
+the other approval shape: its pair sits side by side by design.
+
+```
+::: figure {src="shots/classic-light.png" alt="/dev/brand-theme con el pack Classic en claro" title="Classic · claro" look="los badges de estado y el switch"}
+:::
+```
 
 **A consult figure that shows a structure or compares options is a `diagram`**:
 `shape=tree` for one structure, `shape=compare` for option A vs B (each panel a tree

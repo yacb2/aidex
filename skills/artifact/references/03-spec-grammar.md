@@ -223,10 +223,13 @@ its notes box (BL-701; `04-block-vocabulary.md`), so a spec never writes one.
 - **An `item` also accepts a nested figure block** (`figure`, `chart`, `graph`, `video`,
   `diagram`), in written order; `masthead` and `note` do not (`spec_build.FIGURE_BLOCKS`).
   Two or more ADJACENT `figure`s (`.png`/`.jpg`/`.jpeg`/`.svg`) in an item render as one
-  thumbnail grid (`.gal.shots`, `data-cols` = min(n, 4)); any other block, a sentence or
-  the option list ends the run, so write a sentence between two figures to keep them
-  apart. Every `figure` of an item opens the "Ampliar" viewer (Left/Right or buttons to
-  page, an svg at its viewBox width); `chart`, `diagram` and `graph` get none.
+  run (`.gal.shots`), each figure alone at the column's full width (`data-cols="1"`,
+  BL-1017: never a thumbnail grid); `side=yes` on a run of exactly two sets them side by
+  side (`data-cols="2"`) and is refused anywhere else. Any other block, a sentence or the
+  option list ends the run. A png/jpg in an item needs `title=` and `look=` (the "Qué
+  mirar" line), or the build refuses it (`figures.md` § Screenshots for approval). Every
+  `figure` of an item opens the "Ampliar" viewer (Left/Right or buttons to page, an svg at
+  its viewBox width); `chart`, `diagram` and `graph` get none.
 - A `masthead`'s **standfirst** is the first paragraph of its own prose; an aside written
   above it stays above it.
 

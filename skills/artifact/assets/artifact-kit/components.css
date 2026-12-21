@@ -312,20 +312,19 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
    off the tile NAME, so a matrix that adds a viewport gets the cap by naming it
    `<mode>-mobile` and nothing here has to learn the new tile. */
 .gal figure[data-tile$="-mobile"] img { max-width: 220px; margin: 0 auto; display: block; }
-/* An item's own screenshots (BL-493): the same grid, 2-4 columns by image
-   count (`data-cols`, written by the builder), ONE column under 700 px. The
-   thumbnails share a common 4:3 frame and the capture is FIT inside it, top
-   aligned, never cropped: `cover` cut the sides off wide before/after/diff
-   crops so the changed text was unreadable (BL-694, echo_lab 2026-10-04). The
-   viewer shows the capture at full size. Not a gallery row: no data-tile, no
-   compare, no marks. */
-.gal.shots { grid-template-columns: minmax(0, 1fr); }
+/* An item's own screenshots (BL-493, BL-1017): each one ALONE at the
+   column's full width and its own aspect ratio (`data-cols="1"`, written by
+   the builder): five shots in a 2-4 column grid were too small to approve
+   (owner 2026-12-21). `data-cols="2"` is the one exception, a pair the spec
+   marked `side=yes`: two columns from 700 px, sharing a 4:3 frame the capture
+   is FIT inside, top aligned, never cropped (`cover` cut the sides off wide
+   crops, BL-694). The viewer shows any capture at full size. Not a gallery
+   row: no data-tile, no compare, no marks. */
+.gal.shots { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 .gal.shots figure { position: relative; cursor: pointer; }
-.gal.shots img { aspect-ratio: 4 / 3; object-fit: contain; object-position: center top; }
+.gal.shots[data-cols="2"] img { aspect-ratio: 4 / 3; object-fit: contain; object-position: center top; }
 @media (min-width: 700px) {
-  .gal.shots[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gal.shots[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gal.shots[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gal.shots[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
 }
 /* A before/after review row names its variant on the ROW, not on the tiles. */
 .consult-gallery[data-variant$="-mobile"] .gal img { max-width: 220px; margin: 0 auto; display: block; }
@@ -460,6 +459,8 @@ dialog.kit-zoom.multi { width: min(calc(100% - 2em - 6px), 64rem); margin-top: 2
    one line for it and for Ampliar. */
 figure[data-viewer] figcaption { text-align: center; }
 .gal.shots figcaption { margin-top: auto; }
+/* BL-1017: the label of a screenshot the reader rules on is read, not skimmed. */
+.gal.shots figcaption, .consult-item figure[data-viewer] figcaption { font-size: 0.85rem; }
 .kit-zoom-body { padding: 0.7rem; }
 /* The UA caps the dialog at 100% - 2em - 6px, so 90vw alone overflows it on a
    narrow screen; the height leaves room for the header and the keys line. */

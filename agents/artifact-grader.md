@@ -47,7 +47,12 @@ You grade one HTML page the way its reader will meet it: from screenshots only.
 8. A consultation item that asks about a text or content no tile shows (a draft message,
    email, comment, reply), or says it is somewhere else ("in the chat"), caps the SCORE
    at 8, as the rubric says: the reader cannot answer it, so it is never handed over.
-9. A decided item (a "decidido, corrígeme si no" proposal) that is not understandable
+9. An item that asks the reader to approve how something looks caps the SCORE at 8, as the
+   rubric says, when an image it asks about is too small to judge: a grid of thumbnails,
+   three or more images in one row, a contact sheet pasting several screens into one image,
+   or an image with no label. Each approval image shows alone at full width (a pair side by
+   side only when it reads as one). Name the item and the image.
+10. A decided item (a "decidido, corrígeme si no" proposal) that is not understandable
    without reading outside it costs a point under rubric line 1: its what, where and why sit
    in a table or context above it and the item shows only a label and options. Name the item.
 

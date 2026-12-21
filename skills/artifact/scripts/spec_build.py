@@ -180,6 +180,9 @@ class BuildContext:
         self.warnings = [] if warnings is None else warnings
         # BL-841: ledger line -> the row keys `emit_ledger` did not render.
         self.hidden_rows = {}
+        # BL-1017: id() of each figure an item lays out, the only place
+        # `side=yes` means anything.
+        self.item_figures = set()
 
 
 # --- the dispatch table ------------------------------------------------------
@@ -888,6 +891,21 @@ def _is_figure(node):
     return node.block_type == "figure"
 
 
+def _require_figure_label(node):
+    """BL-1017 (owner 2026-12-21): a screenshot in an item is something the
+    reader rules on, so it carries its label (`title=`) and one sentence on
+    what to look at (`look=`), as a gallery row does. A drawn svg carries its
+    own text and is exempt."""
+    if node.attrs.get("src", "").strip().lower().endswith(".svg"):
+        return
+    for key, why in (("title", "its label, shown under the image"),
+                     ("look", "one sentence on what to look at in it")):
+        if not node.attrs.get(key, "").strip():
+            raise SpecBuildError(
+                node.line, "`figure` src=%r in an item needs %s=\"…\": %s "
+                "(BL-1017)" % (node.attrs.get("src", ""), key, why))
+
+
 # BL-992: an item that asks the reader to send or approve a draft must show the
 # draft. A noun naming a text to send, in the title, heading or lead, plus an
 # option that sends it or a lead that points at the text somewhere else.
@@ -1064,25 +1082,38 @@ def emit_item(node, ctx):
             node.line, "`item` select=many has no options to tick: list them "
             "with `-`, or drop select=many (free=yes alone asks an open answer)")
     def render(segments, ctx=ctx):
-        out, shots = [], []
+        out, shots, nodes = [], [], []
 
         def flush():
             # BL-493/BL-626: two or more figures (png, jpg or svg) written
-            # together are one thumbnail grid (the composer's viewer opens it
-            # in place), 2-4 columns by count; a lone figure stays full width
-            # and is marked `data-viewer`, so the same viewer opens it.
+            # together are one `.gal.shots` run the composer's viewer pages
+            # through; a lone figure is marked `data-viewer`, so the same
+            # viewer opens it. BL-1017 (owner 2026-12-21): every figure is
+            # drawn ALONE at the column's full width, never a thumbnail grid
+            # (five shots in one grid were too small to approve); `side=yes`
+            # sets exactly two side by side, for a pair that only reads as one.
+            side = [n for n in nodes if n.attrs.get("side", "").strip() in YES_VALUES]
+            if side and len(shots) != 2:
+                raise SpecBuildError(
+                    side[0].line, "`figure` side=yes puts two figures side by "
+                    "side, and this run holds %d: write exactly two adjacent "
+                    "figures, or drop side=yes so each shows alone at full "
+                    "width" % len(shots))
             if len(shots) > 1:
                 out.append('<div class="gal shots" data-cols="%d">\n%s\n</div>'
-                           % (min(len(shots), 4), "\n".join(shots)))
+                           % (2 if side else 1, "\n".join(shots)))
             else:
                 out.extend(f if f.startswith("<figure data-viewer")
                            else f.replace("<figure", "<figure data-viewer", 1)
                            for f in shots)
-            del shots[:]
+            del shots[:], nodes[:]
 
         for kind, payload in segments:
             if kind == "block" and _is_figure(payload):
+                ctx.item_figures.add(id(payload))
                 shots.append(emit_node(payload, ctx, parent="item"))
+                _require_figure_label(payload)     # after alt=, which it names first
+                nodes.append(payload)
                 continue
             if kind == "prose" and not any(ln.strip() for ln in payload):
                 continue                  # blank lines between figures keep the run
@@ -1813,9 +1844,13 @@ def emit_figure(node, ctx):
     never repaired: a builder that rewrote a colour would ship a drawing its
     author never saw.
     """
-    a = _attrs(node, {"src", "title", "alt", "highlight", "zoom"},
-               required=("src",))
+    a = _attrs(node, {"src", "title", "alt", "highlight", "zoom", "look",
+                      "side"}, required=("src",))
     _no_children(node)
+    if "side" in a and id(node) not in ctx.item_figures:
+        raise SpecBuildError(
+            node.line, "`figure` side=yes pairs two figures of one item; "
+            "outside an item every figure shows alone at full width")
     if a.get("zoom", "yes").strip() not in YES_VALUES:
         raise SpecBuildError(
             node.line, "`figure` zoom=%r is not a value (it takes: %s)"
@@ -1892,7 +1927,13 @@ def emit_figure(node, ctx):
         head += ' id="%s"' % esc(node.id)
     if node.classes:
         head += ' class="%s"' % esc(" ".join(node.classes))
-    out = [head + cap + ">", drawing]
+    out = [head + cap + ">"]
+    look = a.get("look", "").strip()
+    if look:
+        out.append('<p class="gal-look"><strong>%s:</strong> %s</p>'
+                   % (esc(gallery_items.LOOK_LABEL[ctx.lang]),
+                      md_body._inline(look)))
+    out.append(drawing)
     title = a.get("title", "").strip()
     if title:
         out.append("<figcaption>%s</figcaption>" % esc(title))

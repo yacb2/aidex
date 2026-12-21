@@ -69,6 +69,19 @@ most 8 whatever the other lines hold: the reader cannot answer it, so the page i
 never a `hand over`. Name the item id in the reason and put the fix first in FIXES (paste
 the full text into that item).
 
+**An image the reader is asked to approve that is too small to judge caps the SCORE at 8
+(BL-1017, owner 2026-12-21).** When a consultation item asks about how something looks
+(approve these screenshots, pick a style, accept a capture), each image it asks about must
+show alone at the content column's full width, with its label and one line on what to look
+at, and open full size on click; two side by side only when the pair reads as one (before
+and after, light and dark). A defect, named by item id: three or more images in one row, a
+grid of thumbnails, a contact sheet (one image that pastes several screens together, each
+a fraction of the column), or an approval image with no label. It costs line 1 like any
+defect, and the total is then at most 8: a page that asks for an approval the reader
+cannot see is a `fix`, never a `hand over`. The fix goes first in FIXES: one figure per
+screen, each at full width with `title=` and `look=` (`figures.md` § Screenshots for
+approval).
+
 Score 10 only when no line loses anything. Half points are not used: a line either holds or
 names its defect.
 

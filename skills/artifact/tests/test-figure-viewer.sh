@@ -51,14 +51,14 @@ cp "$TMP/tall.svg" "$TMP/tallB.svg"
 python3 - "$TMP" <<'PY'
 import sys
 d = sys.argv[1]
-imgs = "".join('::: figure {src="g%d.png" alt="captura %d" title="Captura %d de 8"}\n:::\n\n' % (i, i, i) for i in range(1, 9))
+imgs = "".join('::: figure {src="g%d.png" alt="captura %d" title="Captura %d de 8" look="lo que cambia"}\n:::\n\n' % (i, i, i) for i in range(1, 9))
 open(d + "/page.spec.md", "w", encoding="utf-8").write('''::: masthead {visual="none: a viewer probe, nothing to draw"}
 # Figure viewer probe
 
 One item per figure shape.
 :::
 
-::: figure {#Zp src="lone.png" alt="de pagina" title="Captura fuera de un item" zoom=yes}
+::: figure {#Zp src="lone.png" alt="de pagina" title="Captura fuera de un item" zoom=yes look="lo que cambia"}
 :::
 
 ::: group {#G title="Grupo"}
@@ -72,7 +72,7 @@ One item per figure shape.
 ::: item {#Q2 title="Una captura sola"}
 ¿Se lee?
 
-::: figure {src="lone.png" alt="sola" title="La captura sola"}
+::: figure {src="lone.png" alt="sola" title="La captura sola" look="lo que cambia"}
 :::
 
 - Si — si
@@ -92,7 +92,7 @@ One item per figure shape.
 ::: item {#Q4 title="Png y svg"}
 ¿Y el par?
 
-::: figure {src="g1.png" alt="png del par" title="Png del par"}
+::: figure {src="g1.png" alt="png del par" title="Png del par" look="lo que cambia" side=yes}
 :::
 
 ::: figure {src="wire2.svg" title="Svg del par"}
@@ -125,10 +125,10 @@ One item per figure shape.
 ::: item {#Q7 title="Capturas altas"}
 ¿Cual?
 
-::: figure {src="t1.png" alt="alta uno" title="Alta 1"}
+::: figure {src="t1.png" alt="alta uno" title="Alta 1" look="lo que cambia"}
 :::
 
-::: figure {src="t2.png" alt="alta dos" title="Alta 2"}
+::: figure {src="t2.png" alt="alta dos" title="Alta 2" look="lo que cambia"}
 :::
 
 - Si — si

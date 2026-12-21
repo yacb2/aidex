@@ -3588,7 +3588,7 @@ tg="$(grep -oE '<title>[^<]*</title>' "$TMP/gdom-p.html" | sed -n 1p)"
 [[ "$tg" == *"BARS=0"* ]] \
   || fail "a before/after review block got the light/dark filter toolbar: $tg"
 
-# ---- BL-493: an item's own screenshots are a thumbnail grid with an in-place viewer ----
+# ---- BL-493/BL-1017: an item's own screenshots, each at full width, with an in-place viewer ----
 # Built through the real route (spec -> .gal.shots -> wrap, which runs the
 # contract). The viewer is the gallery's dialog in a reduced mode: it walks ONLY
 # this item's images, offers no compare/marks/rows, and the item stays a normal
@@ -3611,16 +3611,16 @@ a: uno
 b: dos
 :::
 
-::: figure {src="s1.png" alt="uno" title="Uno"}
+::: figure {src="s1.png" alt="uno" title="Uno" look="lo que cambia"}
 :::
 
-::: figure {src="s2.png" alt="dos"}
+::: figure {src="s2.png" alt="dos" title="Dos" look="lo que cambia"}
 :::
 
-::: figure {src="s3.png" alt="tres"}
+::: figure {src="s3.png" alt="tres" title="Tres" look="lo que cambia"}
 :::
 
-::: figure {src="s4.png" alt="cuatro"}
+::: figure {src="s4.png" alt="cuatro" title="Cuatro" look="lo que cambia"}
 :::
 
 - Primera — la primera
@@ -3630,10 +3630,10 @@ b: dos
 ::: item {#Q2 title="Otras capturas"}
 ¿Y entre estas dos?
 
-::: figure {src="s5.png" alt="cinco"}
+::: figure {src="s5.png" alt="cinco" title="Cinco" look="lo que cambia"}
 :::
 
-::: figure {src="s6.png" alt="seis"}
+::: figure {src="s6.png" alt="seis" title="Seis" look="lo que cambia"}
 :::
 
 - Quinta — la quinta
@@ -3781,8 +3781,8 @@ rm -rf "$TMP/profile"
 chrome_dump "$TMP/gdom-h.html" "file://$GPAGE_H" 45 || true
 tg="$(grep -oE '<title>[^<]*</title>' "$TMP/gdom-h.html" | sed -n 1p)"
 [[ "$tg" == *GSHOTS* ]] || fail "the shots probe did not run: $tg"
-[[ "$tg" == *'"figs":4'* && "$tg" == *'"cols":4'* ]] \
-  || fail "an item with 4 raster figures is not a 4-column .gal grid: $tg"
+[[ "$tg" == *'"figs":4'* && "$tg" == *'"cols":1'* ]] \
+  || fail "BL-1017: an item with 4 raster figures is not one full-width column (a thumbnail grid is unreadable for approval): $tg"
 [[ "$tg" == *'"svgIn":0'* && "$tg" == *'"svgOut":1'* ]] \
   || fail "the inline svg diagram was grouped into the thumbnail grid (it stays full width): $tg"
 [[ "$tg" == *'"galRow":0'* ]] \
@@ -4461,7 +4461,7 @@ Probe page.
 ::: item {#Q1 title="Mid plain"}
 Texto.
 
-::: figure {src="figures/mid.png" alt="mid"}
+::: figure {src="figures/mid.png" alt="mid" title="Mid" look="lo que cambia"}
 :::
 
 - A — bien
@@ -4471,7 +4471,7 @@ Texto.
 ::: item {#Q2 title="Mid highlighted"}
 Texto.
 
-::: figure {src="figures/mid.png" alt="mid" highlight="300,200,200,100"}
+::: figure {src="figures/mid.png" alt="mid" highlight="300,200,200,100" title="Mid" look="lo que cambia"}
 :::
 
 - A — bien
@@ -4481,7 +4481,7 @@ Texto.
 ::: item {#Q3 title="Small plain"}
 Texto.
 
-::: figure {src="figures/small.png" alt="small"}
+::: figure {src="figures/small.png" alt="small" title="Small" look="lo que cambia"}
 :::
 
 - A — bien
@@ -4491,7 +4491,7 @@ Texto.
 ::: item {#Q4 title="Small highlighted"}
 Texto.
 
-::: figure {src="figures/small.png" alt="small" highlight="100,50,100,50"}
+::: figure {src="figures/small.png" alt="small" highlight="100,50,100,50" title="Small" look="lo que cambia"}
 :::
 
 - A — bien
@@ -4501,10 +4501,10 @@ Texto.
 ::: item {#Q5 title="Shots highlighted"}
 Texto.
 
-::: figure {src="figures/wide.png" alt="wide" highlight="100,100,300,100" title="wide"}
+::: figure {src="figures/wide.png" alt="wide" highlight="100,100,300,100" title="wide" look="lo que cambia"}
 :::
 
-::: figure {src="figures/tall.png" alt="tall" highlight="20,700,200,100" title="tall"}
+::: figure {src="figures/tall.png" alt="tall" highlight="20,700,200,100" title="tall" look="lo que cambia"}
 :::
 
 - A — bien

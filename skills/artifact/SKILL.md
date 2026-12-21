@@ -157,6 +157,13 @@ Refusals a first spec usually meets (`references/02-local-first-artifacts.md`
   send it, or says its text is in the chat, is refused unless the item carries the full
   text in a fenced ``` block; put the verbatim draft in the brief (BL-992).
   `draft="none: <why>"` declares an item that names a message but owes no text.
+- Screenshots the owner approves (how something looks) show legibly (BL-1017, owner
+  2026-12-21): one `figure` per screen, never a contact sheet that pastes several screens
+  into one image. The kit draws each figure of an item alone at full width and opens it
+  full size on click; a png/jpg in an item without `title=` (its label) and `look=` (what
+  to look at) is refused. `side=yes` sets two side by side, only for a pair that reads as
+  one (before/after, light/dark). A thumbnail grid caps the grader at 8
+  (`references/figures.md` § Screenshots for approval).
 - The masthead's `lang=` must match the profile's language.
 - A consultation masthead needs `visual=`: `visual="none: <why>"`, or add a figure block (`figure`, `chart`, `graph`, `diagram`, `video`, `gallery`); the
   build refuses it with the masthead line. The builder itself adds a missing `notes`
