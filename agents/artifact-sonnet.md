@@ -66,7 +66,7 @@ into the spec. A figure that illustrates one decision goes inside that `item`.
 Screenshots the owner approves are one `figure` per screen, never a contact sheet of
 several screens in one image; each carries `title=` and `look=` and shows alone at full
 width, `side=yes` only for a pair that reads as one (`figures.md` § Screenshots for
-approval, BL-1017).
+approval).
 
 ## Step 2 — write the spec
 

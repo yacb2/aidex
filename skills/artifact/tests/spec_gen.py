@@ -281,9 +281,10 @@ class _Gen:
         if self.r.random() < 0.5:
             attrs = [("src", "fig.svg"), ("title", self.title())]
         else:
-            attrs = [("src", "fig.png"), ("alt", self.w(3)), ("title", self.title())]
+            # a screenshot in an item needs title= and look= (BL-1017); a constant keeps the seeds' draws
+            attrs = [("src", "fig.png"), ("alt", self.w(3)), ("title", self.title()), ("look", "the first row")]
         out = _fence("figure", attrs=attrs)
-        if self.r.random() < 0.3:                       # two adjacent figures render as a grid
+        if self.r.random() < 0.3:                       # two adjacent figures are one run
             out += _fence("figure", attrs=[("src", "fig.svg")])
         return out
 
