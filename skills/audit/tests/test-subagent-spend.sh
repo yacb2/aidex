@@ -352,6 +352,11 @@ if P.prices_for("claude-sonnet-5")[3] != 0.20: bad.append("sonnet-5 cache read m
 if P.prices_for("claude-fable-5-2") != (8, 10, 16, 0.20, 40): bad.append(f"fable-5-2 row {P.prices_for('claude-fable-5-2')}")
 if P.prices_for("claude-fable-5-1") != (10, 12.5, 20, 0.25, 50): bad.append("fable-5-1 row moved")
 if P.prices_for("claude-fable-5") != (10, 12.5, 20, 1.00, 50): bad.append("fable-5 row moved")
+# Opus 5.6 / Sonnet 5.6 (2026-12-21) have their own rows, not claude-opus-5 / claude-sonnet-5 by prefix.
+for m in ("claude-opus-5-6", "claude-opus-5-6-20261221"):
+    if P.prices_for(m) != (4, 5, 8, 0.20, 20): bad.append(f"{m} row {P.prices_for(m)}")
+for m in ("claude-sonnet-5-6", "claude-sonnet-5-6-20261221"):
+    if P.prices_for(m) != (2, 2.50, 4, 0.10, 10): bad.append(f"{m} row {P.prices_for(m)}")
 print("\n".join(bad) or "PYOK")
 PYW
 )"
