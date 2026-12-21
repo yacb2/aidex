@@ -123,7 +123,7 @@ agent reads in slices). It honours a declared `effort`; declare it like any othe
 
 A stage pattern, not a fan-out shape — it composes with any shape above. A cheaper
 executor does the work; a stronger model checks its plan and judges its output, and
-**coaches only when needed**. Example pairing: a Sonnet 5.5 worker with an Opus 5.5
+**coaches only when needed**. Example pairing: a Sonnet 5.6 worker with an Opus 5.6
 advisor, priced as the worker throughout plus the advisor on the escalated fraction only.
 Published result (Anthropic, "Which Claude model should you build with?", claude.dev,
 2026-11-09): of the four pairings in the platform cost guide's advisor table none clearly beat
