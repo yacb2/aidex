@@ -1,6 +1,6 @@
 {
   "name": "aidex",
-  "version": "1.66.2",
+  "version": "1.67.0",
   "description": "Skills, hooks and .context/ conventions for organizing a Claude Code ecosystem — a layer on top of the official skills, not a replacement.",
   "author": {
     "name": "YACB2"
