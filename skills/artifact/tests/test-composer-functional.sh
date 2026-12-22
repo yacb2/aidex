@@ -5963,13 +5963,17 @@ tg="$(run 'phase=godeepback')"
 # listener (a non-http anchor is recorded and cancelled: no navigation, no download), so the
 # shipped composer carries no test-only branch. Image conversion decodes off the main thread
 # in real time and --dump-dom fires at `load`, so the page holds `load` open with an async
-# script served slowly by a throwaway local server (virtual time races ahead of the decode).
+# script that a throwaway local server answers when the probe has set its title, or after 40 s
+# (virtual time races ahead of the decode; a fixed hold of 12 s ran out on a loaded machine).
 # The pages read no owner config: the builder is not involved here (wrap-report takes the body as is).
 python3 -c '
-import http.server, sys, time
+import collections, http.server, sys, threading
+done = collections.defaultdict(threading.Event)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        time.sleep(int(self.path.rsplit("=", 1)[-1]))
+        what, page = self.path[1:].split("?")
+        if what == "done": done[page].set()
+        else: done[page].wait(40); done[page].clear()
         self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.end_headers()
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -6139,11 +6143,9 @@ K986="$(grep -o '<meta name="reply-key" content="[0-9a-f]*"' "$TMP/reports/2026-
 cmp -s "$TMP/reports/2026-12-07-bl-956-meta.html" "$TMP/reports/2026-12-07-bl-956-nokey.html" \
   && fail "BL-986: the built page carries no reply-key meta to strip for the keyless probe"
 # The slow script goes in after the wrap: the contract refuses an external script in a built page.
-hold_ms=(plain 2 noid 2 sp 3 meta 12 nokey 12)
-while (( ${#hold_ms[@]} )); do
-  v="${hold_ms[0]}"; ms="${hold_ms[1]}"; hold_ms=("${hold_ms[@]:2}")
+for v in plain noid sp meta nokey; do
   pg="$TMP/reports/2026-12-07-bl-956-$v.html"; [[ $v == sp ]] && pg="$TMP/reports/2026-12-07-bl-956 é.html"
-  sed -i.bak "s|</body>|<script async src=\"http://127.0.0.1:$HOLD_PORT/hold.js?ms=$ms\"></script></body>|" "$pg" && rm -f "$pg.bak"
+  sed -i.bak "s#</body>#<script async src=\"http://127.0.0.1:$HOLD_PORT/hold.js?$v\"></script><script>var hold956 = setInterval(function () { if (/^(B956|SP)[|]/.test(document.title)) { clearInterval(hold956); new Image().src = 'http://127.0.0.1:$HOLD_PORT/done?$v'; } }, 50);</script></body>#" "$pg" && rm -f "$pg.bak"
 done
 b956() { chrome_dump "$TMP/b956.dom" "file://$TMP/reports/2026-12-07-bl-956-$1.html" 45 || true
          grep -oE '<title>[^<]*</title>' "$TMP/b956.dom" | sed -n 1p; }
