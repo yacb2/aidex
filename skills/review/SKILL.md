@@ -135,16 +135,16 @@ which is where a re-measurement lands.
 
 **Name the model and effort in the same breath as the cost.** This skill is
 `model-policy: per-stage`: every `Agent` call passes an explicit `effort` set by role —
-**finders `medium` on `model: fable`, verifiers `high` on `model: sonnet`**, whatever
+**finders `high` on `model: opus`, verifiers `high` on `model: sonnet`**, whatever
 model the session runs. Never `xhigh` or `max` on a subagent: Anthropic's guidance for these
 models is that at those levels the model starts its own rounds of review and spawns
 reviewer subagents, which multiplies the verifier bill. Effort is the main cost dial here
 because 34 agents reading a whole module is not 8 agents reading a diff (34 = the 6
 finders plus 28 verifiers of the measured run; the 28 is derived, not recorded). So say
-it: *"N finders at fable/medium (about 1 to 1.7 USD each, measured 2026-11-10) + one
+it: *"N finders at opus/high (about 0.7 USD each, seeded bench 2026-12-22) + one
 verifier per candidate at sonnet/high."* Both
 models were measured (`01-review-angles.md` § Cost: verifier 2026-10-18, finder
-2026-11-10).
+2026-12-22).
 
 Present: target, files/LOC, lenses chosen with their evidence, angles per lens, angles
 dropped (and, separately, angles not selected), the cost floor stated as above, and the

@@ -151,8 +151,8 @@ Finders: ~22k tokens per agent (measured in the plan-exec-as-workflow work, reco
 Sonnet 5.5 and Opus 5.5). It is the fixed cost of starting an agent, not what a finder
 spends: on the current models one finder run on one module created 61k to 77k new tokens,
 about three times the floor, re-read roughly 280k cached and wrote roughly 15k (2026-11-10,
-n=3 per cell; `fable/medium`, the pinned pair, cost 1.69 USD per run there and 0.97 USD per
-run in the seeded bench below). Knowable before the run, and the resolver prints it as
+n=3 per cell; `fable/medium`, the pinned pair until 2026-12-22, cost 1.69 USD per run there and
+0.97 USD per run in the seeded bench below; `opus/high`, the pair now, has no module figure). Knowable before the run, and the resolver prints it as
 `finder_floor_ktokens_per_lens` so that the name itself says what it is. It follows
 `finders_per_lens`, which comes from `source_loc` and can be raised with `--finders`.
 
@@ -166,17 +166,36 @@ announced floor **132k**, actual spend **2.2M**, ~**17×**. n=1.
 > was taken under.
 
 **The model is the other half of the bill.** This skill is `model-policy: per-stage`:
-each `Agent` call passes `effort` (finders `medium`, verifiers `high`, never `xhigh` or
-`max`); finders pass `model: fable` (measured below, 2026-11-10), verifiers pass
+each `Agent` call passes `effort` (finders `high`, verifiers `high`, never `xhigh` or
+`max`); finders pass `model: opus` (measured below, 2026-12-22), verifiers pass
 `model: sonnet` (measured below, 2026-10-18). Anthropic's guidance
 for current models is that effort is the primary dial, and that at `xhigh`/`max` a model
 starts its own review rounds and spawns reviewer subagents, which is why those two levels
 are excluded. The measured 17x run (34 agents: 6 finders plus 28 verifiers, the 28 derived
 by subtraction) predates this policy: it ran inherited at the session's tier, model not
-recorded. The cost of the medium/high pair is unmeasured. On a module review model and
+recorded. The cost of a whole run on the current pair is unmeasured. On a module review model and
 effort are the dominant term, which is why Step 2 has to name them beside the floor.
 
-**Finder model, measured 2026-11-10 (aidex_ws research
+**Finder model and effort, measured 2026-12-22 (aidex_ws research
+`2026-12-21-opus-sonnet-5-6-vs-suite-assumptions`, `03-eval-readout.md` § Review finders;
+owner decision 2026-12-22).** The ten seeds of the 2026-11-10 bench below, three runs per
+script, a seed counted only when the finding names its mechanism. Confirmed findings and total
+cost are one run per script, every candidate checked by a `sonnet/high` verifier:
+
+| Finder | Seeds found, of 30 | USD per run | Median s | Confirmed findings | Find and verify, USD |
+|---|---|---|---|---|---|
+| Opus 5.6 `high` | 28 | 0.68 | 99 | 20 | 3.92 |
+| Fable 5.2 `medium` | 29 | 0.94 | 91 | 13 | 3.62 |
+| Opus 5.6 `xhigh` | 29 | 1.11 | 186 | 21 | 5.01 |
+| Opus 5.6 `medium` | 27 | 0.45 | 63 | 19 | 3.42 |
+| Sonnet 5.6 `high` | 27 | 0.38 | 99 | 32 | 4.86 |
+
+Finders moved from `fable/medium` to `opus/high`: one seed apart, more confirmed defects beyond
+the seeds, 8% more in total. `xhigh` cost 28% more than `high` for one more seed. Limits: two
+bash scripts, one finder per run against production's three angles, and the verifier confirmed
+every candidate, so the extra findings may be minor ones.
+
+**Finder model, measured 2026-11-10 — history, the 5.5 generation (aidex_ws research
 `2026-11-10-fable-5-2-model-guide-vs-suite-assumptions`,
 `09-review-finders-seeded-defect-bench.md`; owner decision 2026-11-11).** Ten defects seeded
 one per test-proven line into two aidex bash scripts, three finder runs per model per script
@@ -188,8 +207,8 @@ at `medium`, scored blind against the answer key (30 seed-chances per model):
 | Sonnet 5.5 | 23 | 0.15 |
 | Opus 5.5 | 22 | 0.37 |
 
-Finders are pinned to Fable because inheriting would move them to Opus the day the session
-does, and Opus found one seed fewer than Sonnet at more than twice its price. A second,
+Finders were pinned to Fable then: Opus 5.5 found one seed fewer than Sonnet at more than
+twice its price. A second,
 independent measurement points the same way: as diff reviewer Fable caught 30 of 30 seeded
 defects against Opus's 28 (2026-11-10). Limits: two scripts, one repository, bash only;
 the Sonnet-Opus gap is one seed.
@@ -225,7 +244,7 @@ and 1.5-4 min. Restricting opus's tools changed nothing measurable. Two conseque
 policy above has to carry: reviewer money buys volume of minor findings, not recall of the
 class that ships (fenced-code paths, selector chains, branch order), which usage finds and
 the bugfix regression test closes; and a finder on `sonnet/medium` restricted returns the
-same class at a third of the price. The skill's current policy (finders `fable/medium`,
+same class at a third of the price. The skill's current policy (finders `opus/high`,
 verifiers `sonnet/high`) is not one of the Q9 cells: Q9 is not
 evidence for or against it. Limits: N=3 per cell, one
 repository, one finder per run against production's 3 + verifier.
