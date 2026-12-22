@@ -54,7 +54,9 @@ The new or changed test alone, by the profile's single-test command for its leg
 (`backend_test_cmd`, `frontend_test_cmd`, `e2e_test_cmd`, each taking `{path}`), then the
 selection for the diff:
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/affected-tests.sh --command`. The full suite
-is the integration-boundary gate, not a per-change one. A test that was never seen red
+is the integration-boundary gate, not a per-change one, and it runs as
+`full-suite <command>` (one at a time on the machine; a selection runs without it, with 2
+workers at most). A test that was never seen red
 has not shown it can fail
 (`${CLAUDE_PLUGIN_ROOT}/skills/coverage/references/15-green-that-proves-nothing.md`).
 

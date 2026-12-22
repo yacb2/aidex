@@ -56,7 +56,8 @@
 # suite. `full` is intent, not a gate.
 #
 # Usage:
-#   tests/run-all.sh            # quiet: one line per test, failures reprinted in full
+#   tests/run-all.sh            # quiet: one line per test, failures reprinted in full;
+#                               # waits for the machine's full-suite turn (bin/full-suite)
 #   tests/run-all.sh --verbose  # stream every test's output as it runs
 #   tests/run-all.sh <test>...  # only these (paths from the repo root): the per-fix run
 #
@@ -161,6 +162,12 @@ if [[ ${#SELECTED[@]} -gt 0 ]]; then
   fi
 fi
 
+# A full run takes the machine's single full-suite turn by itself (bin/full-suite says why);
+# FULL_SUITE_TURN is set once inside it. A selection runs at once, with 2 workers.
+if [[ ${#SELECTED[@]} -eq 0 && -z "${FULL_SUITE_TURN:-}" && -x bin/full-suite ]]; then
+  exec bin/full-suite "$BASH" tests/run-all.sh "$@"
+fi
+
 PASS=0
 SKIPPED=0
 SKIP_REASONS=()
@@ -175,10 +182,11 @@ trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME"' EXIT
 
 # PARALLEL, REPORTED IN ORDER. Run serially the suite cost 30-45 min under load
 # (2026-12-07, LOOP-017), almost all of it single-core CPU per test, so the tests run in a
-# bounded pool of AIDEX_TEST_JOBS workers (default: half the cores; 1 is the old serial
-# run). Half, and under nice, because each test fans out further (python, chrome-headless,
-# dot): at the full core count the pool reached load1 321 on 10 cores and starved a live
-# dev-server preview in another project (BL-1003, 2026-12-13). The report below still walks $TESTS in discovery order and waits for each one, so
+# bounded pool of AIDEX_TEST_JOBS workers (default 2; bin/full-suite sets 60% of the cores
+# for a full run; 1 is the old serial run). Never all of them, and under nice, because each
+# test fans out further (python, chrome-headless, dot): at the full core count the pool
+# reached load1 321 on 10 cores and starved a live dev-server preview in another project
+# (BL-1003, 2026-12-13). The report below still walks $TESTS in discovery order and waits for each one, so
 # the output is the same lines in the same order as a serial run, only sooner.
 #
 # Tests that collide with each other run one at a time, in a single pool slot, before the
@@ -192,8 +200,7 @@ SERIAL_LANE=(
   skills/worktree/tests/test-host-holders.sh         # http.server on a random 20000-39999 port
   tests/test-worktree-suite-parity.sh                # git worktree add/prune on this repo
 )
-NCPU="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
-JOBS="${AIDEX_TEST_JOBS:-$(( NCPU > 1 ? NCPU / 2 : 1 ))}"
+JOBS="${AIDEX_TEST_JOBS:-2}"
 POOLS="$(mktemp -d)"
 trap 'rm -f "$LOG" "$VERDICTS"; rm -rf "$PARITY_HOME" "$POOLS"' EXIT
 

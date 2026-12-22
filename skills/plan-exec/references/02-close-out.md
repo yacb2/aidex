@@ -37,7 +37,7 @@ Steps 1-4 of the final phase stay in `SKILL.md`; these are steps 5-10.
    drift check — do not run it unprompted mid-plan; mention it in the close summary).
 7. **Guided human verification — at the integration boundary, and it emits a proof.**
    This is the last thing before the work leaves the review window: the full suite of
-   final-phase step 1 has run, and what remains is what only a person can judge.
+   final-phase step 1 has run (as `full-suite <command>`, the machine's single turn), and what remains is what only a person can judge.
    **Read and follow**
    `${CLAUDE_PLUGIN_ROOT}/skills/conventions/references/human-verification-conventions.md`
    — it owns the four moves (suites → Claude smoke-tests mechanically → a visible

@@ -106,4 +106,16 @@ out="$(cd "$TMP" && bash tests/run-all.sh 2>&1)"; rc=$?
   && grep -q 'parity: FAIL — the root-reaching selector matched 0' <<<"$out" \
   && ok "the full run keeps its floor and its empty-parity failure" || fail "full run floor rc=$rc: $out"
 
+# A full run goes through bin/full-suite once, with its arguments; a selection does not, and a
+# run already inside the turn does not ask for it again.
+mkdir -p "$TMP/bin"
+printf '#!/usr/bin/env bash\necho "TURN $*"; export FULL_SUITE_TURN=x; exec "$@"\n' > "$TMP/bin/full-suite"; chmod +x "$TMP/bin/full-suite"
+out="$(cd "$TMP" && env -u FULL_SUITE_TURN bash tests/run-all.sh --verbose 2>&1)"
+[[ "$(grep -c '^TURN .*tests/run-all.sh --verbose$' <<<"$out")" == 1 ]] && grep -q '^ran 7 tests' <<<"$out" \
+  && ok "a full run takes the turn once and runs inside it" || fail "full run and the turn: $out"
+out="$(cd "$TMP" && env -u FULL_SUITE_TURN bash tests/run-all.sh tests/test-zz-pass.sh 2>&1)"
+grep -q '^TURN' <<<"$out" && fail "a selection took the turn: $out" || ok "a selection does not take the turn"
+out="$(cd "$TMP" && FULL_SUITE_TURN=x bash tests/run-all.sh 2>&1)"
+grep -q '^TURN' <<<"$out" && fail "a run inside the turn asked for it again: $out" || ok "a run inside the turn does not ask again"
+
 [[ $failures -eq 0 ]] && echo "all passed" || { echo "$failures failure(s)"; exit 1; }

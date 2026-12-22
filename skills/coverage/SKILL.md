@@ -23,6 +23,13 @@ single-test command, or one spec via `./test-e2e.sh e2e/<spec>.spec.ts`); the wh
 runs once, at plan close-out or pre-merge. A full E2E suite costs ~5 minutes; spending
 that per change is what this rule exists to stop.
 
+**One full suite at a time on the machine.** Run it as `full-suite <command>` (this
+plugin's `bin/`, on the Bash tool's PATH; its header owns the details): unit, component,
+`pytest` in a container (`-n 6` on the command) or a whole `./test-e2e.sh`. It waits for
+the turn, says who holds it, and gives the suite 60% of the cores; start it in the
+background. A selection takes no turn and runs with 2 workers: set `maxWorkers: 2` in the
+Vitest or Jest config (the turn raises Vitest's by itself; pass Jest `--maxWorkers=6`).
+
 **A test that execs a script that can hang runs it bounded** — own process group killed
 on timeout, plus an inherited CPU cap — never a bare `timeout=`, which orphans the
 grandchildren. The rule and its incident live in `${CLAUDE_PLUGIN_ROOT}/skills/bugfix/SKILL.md` step 3.

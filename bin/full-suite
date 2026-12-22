@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# full-suite <command...> — run a FULL test suite in the machine's single turn.
+#
+#   full-suite pnpm test --reporter=dot
+#   full-suite docker compose exec -T backend pytest -n 6 --dist loadscope -q
+#   full-suite ./test-e2e.sh
+#   full-suite bash -c 'cd frontend && pnpm test'      # a compound command needs its own shell
+#
+# One full suite runs at a time on this machine, across projects, sessions and Claude
+# profiles; the others wait in line. Five at once took a 10-core Mac to load 413 with 15 GB
+# of swap in use. Only a full suite takes the turn: the tests of one change run without it,
+# with few workers.
+#
+# - The turn is a kernel lock (flock) on ~/.cache/full-suite.lock, so it frees itself when the
+#   holder dies. `lockf -k ~/.cache/full-suite.lock <command>` shares it.
+# - A waiting run says once who holds the turn, then waits without a limit: run it in the
+#   background. <lock>.holder names the current holder.
+# - Workers: 60% of the cores (6 of 10), exported as VITEST_MAX_WORKERS (which beats the
+#   config's maxWorkers) and AIDEX_TEST_JOBS unless already set. A container does not see
+#   them, so pytest in Docker carries its own `-n`. The turn itself is taken on the host, so
+#   a suite in a container is covered like any other. Stopping `docker compose exec` leaves
+#   the suite running inside the container and frees the turn: stop it there too.
+# - E2E takes this turn first and its own lock (~/.cache/e2e-suite/lock) inside. Never the
+#   other way round: a runner that takes this turn while holding that lock can deadlock.
+# - A call inside a run that already holds the turn runs at once.
+#
+# Exit code: the command's own; 64 for no command.
+set -u
+LOCK="${FULL_SUITE_LOCK:-$HOME/.cache/full-suite.lock}"
+
+[ $# -gt 0 ] || { echo "usage: full-suite <command...>" >&2; exit 64; }
+
+# True when this process already runs inside the turn: a nested full-suite (the variable), or
+# a plain `lockf ... <lock> <command>` further up. Waiting then would be waiting on ourselves.
+in_turn() {
+  [ "${FULL_SUITE_TURN:-}" = "$LOCK" ] && return 0
+  local pid=$$ line
+  while [ "${pid:-0}" -gt 1 ]; do
+    line="$(ps -o ppid=,command= -p "$pid" 2>/dev/null)" || return 1
+    read -r pid line <<<"$line"
+    case "${line%% *}" in   # the program itself, not a caller whose arguments mention lockf
+      lockf|*/lockf|flock|*/flock) case "$line" in *" $LOCK "*) return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+
+cores="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
+workers=$((cores * 6 / 10)); [ "$workers" -ge 1 ] || workers=1
+export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-$workers}" AIDEX_TEST_JOBS="${AIDEX_TEST_JOBS:-$workers}"
+
+held=0; in_turn && held=1
+export FULL_SUITE_TURN="$LOCK"   # a runner that calls this command by itself reads it to stop
+[ "$held" -eq 0 ] || exec "$@"
+
+mkdir -p "$(dirname "$LOCK")"
+exec 9>>"$LOCK" || exit 1
+# flock on our own fd, through perl: `lockf <fd>` retries in a loop while it waits (half a core).
+turn() { perl -MFcntl=:flock -e 'open(my $h, ">&=", 9) or exit 2; exit(flock($h, LOCK_EX | (shift)) ? 0 : 1)' "$1"; }
+command -v perl >/dev/null 2>&1 || { echo "full-suite: perl not found; running without the turn" >&2; exec "$@" 9>&-; }
+if ! turn 4; then   # 4 = LOCK_NB: do not wait yet
+  holder="$(cat "$LOCK.holder" 2>/dev/null)"
+  pid="${holder#pid=}"; pid="${pid%% *}"
+  { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; } || holder="a run started with plain lockf"
+  echo "full-suite: another full suite holds the turn ($holder); waiting. Current holder: $LOCK.holder" >&2
+  t0="$(date +%s)"
+  turn 0 || { echo "full-suite: could not take the turn on $LOCK" >&2; exit 1; }
+  echo "full-suite: turn taken after $(($(date +%s) - t0)) s" >&2
+fi
+printf 'pid=%s since=%s cwd=%s command=%s\n' "$$" "$(date '+%Y-%m-%d %H:%M')" "$PWD" "$*" > "$LOCK.holder"
+
+# This shell alone holds the turn: the suite runs without fd 9, so a server it leaves behind
+# keeps nothing. A signal stops the suite and every process under it, and the turn is freed
+# only when they are gone (a slow cleanup keeps it).
+descendants() { local p; for p in $(pgrep -P "$1"); do echo "$p"; descendants "$p"; done; }
+stop() {
+  local p pids
+  pids="$child $(descendants "$child")"
+  kill -TERM $pids 2>/dev/null
+  for p in $pids; do while kill -0 "$p" 2>/dev/null; do sleep 0.1; done; done
+}
+# A background child ignores Ctrl-C, on purpose here: were it to die first, its own children
+# would be orphans that stop() cannot find.
+"$@" <&0 9>&- &
+child=$!
+trap stop TERM INT HUP
+wait "$child"; rc=$?
+while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done   # a trapped signal ends wait early
+rm -f "$LOCK.holder"
+exit "$rc"
