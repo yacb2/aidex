@@ -303,6 +303,22 @@ A main-parity row per cell (except the two whose transcript records a Monitor ca
 this checkout allows it, so a bypass main closed cannot come back with an edited expectation;
 without a readable `main` the parity rows are skipped with a `SKIP main parity` line.
 
+## full-suite-turn-guard.py — a full test suite takes the machine's turn (PreToolUse/Bash)
+
+Wired in `hooks.json` on the `Bash` matcher, main session and subagents alike. It splits the command
+into simple commands (heredoc bodies dropped, `bash -c '...'` walked) and answers
+`permissionDecision: deny` when one is a test runner with no path or filter: `pytest`, `vitest run`,
+`jest`, a package's `test` or `test:unit` script, or `test-e2e.sh`, also behind `docker compose exec`,
+`uv run`, `npx` and similar. The reason carries the line to run, `full-suite <command>`
+(`bin/full-suite`). A command already under `full-suite` or `lockf ... full-suite.lock`, one that
+names tests (`pytest apps/users`, `-k`, `--changed`) or another `--config` or root, watch mode, package commands
+(`uv add pytest`) and any command it cannot parse are allowed.
+
+**Known limits:** a suite inside a script, a loop body or `ssh` is not seen; a `test` script that
+is quick or not a suite is refused too, and `full-suite` runs it at once when the turn is free.
+
+**Tests:** `python3 test-full-suite-turn-guard.py` — one table run through the script.
+
 ## decision-capture-nudge.py — record an ADR when a decision lands in an item or plan (PostToolUse/Write, Edit, MultiEdit)
 
 Wired in `hooks.json` on its own `Write|Edit|MultiEdit` entry under `PostToolUse`. When the call
