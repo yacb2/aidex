@@ -56,6 +56,7 @@ authoring rule for anyone writing a new coverage-bearing test.
 | Question | Read |
 |---|---|
 | Which layer does this test belong in? | [references/01-layer-model.md](references/01-layer-model.md) |
+| Which browser tests stay in the fixed suite, and how many? | [references/01-layer-model.md](references/01-layer-model.md#which-browser-tests-stay) |
 | What does current upstream documentation say about a stack-independent correctness or cost trap? | [references/02-best-practices.md](references/02-best-practices.md) |
 | When do I extract a fixture? | [references/03-fixtures-convention.md](references/03-fixtures-convention.md) |
 | When does a frontend test file move to `__tests__/`? | [references/03-fixtures-convention.md](references/03-fixtures-convention.md) |

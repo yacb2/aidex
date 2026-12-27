@@ -30,7 +30,9 @@ change that opened no new way to fail needs no new test — say so instead of wr
 The lowest layer that can observe the failure, by the rubric in
 `${CLAUDE_PLUGIN_ROOT}/skills/coverage/references/01-layer-model.md`: test the decision,
 not the pixels — except when the browser is what decides. State the layer and a
-one-sentence reason with the test.
+one-sentence reason with the test. A new browser test also has to meet the three
+conditions of that file's § Which browser tests stay; otherwise write the server or
+component test.
 
 ## Shape
 

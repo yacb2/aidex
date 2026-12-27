@@ -76,6 +76,32 @@ asymmetry between layers is measured by the playbook's `m4` invocation-floor ste
 not carry those figures). Assign down, and only move a test up when a lower layer provably
 cannot see the failure.
 
+## Which browser tests stay
+
+The rubric places one test; this rule bounds the fixed browser suite. A fixed browser
+test stays, or is added, only when the three hold:
+
+1. If it breaks, someone loses money, access or data, or a legal record is wrong.
+2. The failure only shows with browser, web, server and database together.
+3. No server or component test can hold it.
+
+One flow per risk, about ten per project, under three minutes in total. Going over needs
+a named risk. Both figures are a judgment, not a measurement.
+
+| What is checked | Where it is held |
+|---|---|
+| Amounts, permissions, states, isolation between companies or tenants | Server test (layers 1-2) |
+| Sorting, filters, columns, messages, field errors, buttons | Component test (layers 3-5) |
+| A flow that meets the three conditions | Fixed browser test (layer 6) |
+| Looks, and a full pass over the screens | An agent's smoke before publishing, not a fixed test |
+
+**Moving an existing case down.** Every case that leaves names the lower test that holds
+it, seen red once. That test covers every row of the case, not one example: a lower test
+that exists but is weaker than the case it replaces is how the fault gets through.
+
+**No existing test is deleted before the project's owner has seen the list.** Applying
+this rule to a suite produces that list; it does not authorise the deletion.
+
 ## Vocabulary: "pyramid" versus "trophy"
 
 Recorded as a vocabulary problem, not a debate this document resolves. Both shapes make
