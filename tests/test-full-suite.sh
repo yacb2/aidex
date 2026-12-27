@@ -98,7 +98,7 @@ for sig in TERM INT; do
   wait "$h" 2>/dev/null
 done
 
-# Every run leaves one line: start, seconds waited, seconds run, exit code, folder, code state, command. The state
+# Every run leaves one line: start, seconds waited, seconds run, exit code, folder, code state, runner, command hash. The state
 # follows the CONTENT of the workspace's repos, so the log says which runs repeated the same code.
 LOG="$TMP/turn.tsv"
 WS="$TMP/my_ws"; mkdir -p "$WS/.context" "$WS/web/src" "$WS/api"
@@ -109,10 +109,10 @@ for r in "$WS/web" "$WS/api"; do git -C "$r" add -A; git -C "$r" commit -qm firs
 git -C "$WS" add .gitignore .context; git -C "$WS" commit -qm first
 state() { ( cd "$WS/${1:-web}" && bash "$FS" true ); tail -1 "$LOG" | cut -f6; }
 rm -f "$LOG"
-( cd "$WS/web" && bash "$FS" bash -c $'sleep 1; exit 3 #\ttab' )
-IFS=$'\t' read -r l_start l_wait l_ran l_rc l_cwd l_state l_cmd < "$LOG"
-[[ "$l_start" =~ ^[0-9]{10}$ && "$l_wait" == 0 && "$l_ran" -ge 1 && "$l_rc" == 3 && "$l_cwd" == */my_ws/web && "$l_cmd" == "bash -c sleep 1; exit 3 # tab" ]] \
-  && ok "a run is logged with its wait, time, exit code, folder and command" || fail "log line: $(cat "$LOG")"
+( cd "$WS/web" && bash "$FS" bash -c $'sleep 1; exit 3 #\tpytest' )
+IFS=$'\t' read -r l_start l_wait l_ran l_rc l_cwd l_state l_suite l_hash < "$LOG"
+[[ "$l_start" =~ ^[0-9]{10}$ && "$l_wait" == 0 && "$l_ran" -ge 1 && "$l_rc" == 3 && "$l_cwd" == */my_ws/web && "$l_suite" == pytest && "$l_hash" =~ ^[0-9]+-[0-9]+$ ]] \
+  && ok "a run is logged with its wait, time, exit code, folder, runner and command hash" || fail "log line: $(cat "$LOG")"
 [[ "$l_state" =~ ^\.=[0-9a-f]{40},api=[0-9a-f]{40},web=[0-9a-f]{40}$ ]] && ok "the state names each repo of the workspace" || fail "state: $l_state"
 [[ "$(stat -f %Lp "$LOG" 2>/dev/null || stat -c %a "$LOG")" == 600 ]] && ok "the log is private" || fail "log mode"
 first="$(state)"
@@ -138,8 +138,10 @@ rm -rf "$WS/.git"; [[ "$(state)" =~ ^api=[0-9a-f]{40},web=[0-9a-f]{40}$ ]] && ok
 mkdir "$TMP/.context" "$TMP/lone repo"; git init -q "$TMP/lone repo"; echo a > "$TMP/lone repo/a"
 ( cd "$TMP/lone repo" && bash "$FS" true ); [[ "$(tail -1 "$LOG" | cut -f6)" =~ ^\.=[0-9a-f]{40}$ ]] && ok "a lone repo beside workspaces is logged alone" || fail "lone repo: $(tail -1 "$LOG")"
 rmdir "$TMP/.context"
-( cd "$TMP" && bash "$FS" env DB_PASSWORD=hunter2 true --api-token hunter3 --reporter=dot )
-[[ "$(tail -1 "$LOG" | cut -f7)" == "env DB_PASSWORD=*** true --api-token *** --reporter=dot" ]] && ok "credentials are masked, other arguments are not" || fail "mask: $(tail -1 "$LOG" | cut -f7)"
+hash_of() { bash "$FS" "$@"; tail -1 "$LOG" | cut -f7,8; }
+one="$(hash_of env DATABASE_URL=postgres://u:hunter2@db/x true -H 'Authorization: Bearer hunter2')"
+[[ "$one" == other$'\t'* ]] && ! grep -q hunter2 "$LOG" && ok "no text of the command reaches the log" || fail "log: $(tail -1 "$LOG")"
+[[ "$(hash_of true a b)" == "$(hash_of true a b)" && "$(hash_of true a b)" != "$(hash_of true 'a b')" ]] && ok "the hash tells two commands apart" || fail "command hash"
 # A listing that hangs is cut, with its children, and the suite still runs.
 mkdir "$TMP/slowbin"; printf '#!/bin/sh\nsleep 60\n' > "$TMP/slowbin/shasum"; chmod +x "$TMP/slowbin/shasum"
 t0=$(date +%s); ( cd "$WS/web" && PATH="$TMP/slowbin:$PATH" bash "$FS" true ); took=$(($(date +%s) - t0))

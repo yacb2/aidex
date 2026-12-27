@@ -25,8 +25,9 @@
 # - A call inside a run that already holds the turn runs at once.
 #
 # - Every run adds a line to ~/.cache/full-suite.tsv (private to the user): start, seconds
-#   waited, seconds run, exit code, folder, code state, command. The state is one content hash
-#   per repo of the workspace, so the log says how much time goes to code that already passed.
+#   waited, seconds run, exit code, folder, code state, runner, hash of the command (never
+#   its text, which may carry a credential). The state is one content hash per repo of the
+#   workspace, so the log says how much time goes to code that already passed.
 #
 # Exit code: the command's own; 64 for no command.
 set -u
@@ -125,8 +126,8 @@ trap stop TERM INT HUP
 wait "$child"; rc=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done   # a trapped signal ends wait early
 rm -f "$LOCK.holder"
-# Values that look like a credential are masked: this file outlives the run.
-clean() { printf '%s' "$1" | tr '\t\n\r' '   ' | sed -E 's/([[:alnum:]_-]*(pass|token|secret|key|PASS|TOKEN|SECRET|KEY)[[:alnum:]_-]*[= ])[^ ]+/\1***/g'; }
-{ (umask 077; printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$started" "$waited" "$(($(date +%s) - started))" "$rc" \
-  "$(clean "$PWD")" "${state:--}" "$(clean "$*")" >> "${LOCK%.lock}.tsv"); } 2>/dev/null
+# The command itself is never logged, it may carry a credential: only the runner it names and a hash.
+suite="$(printf '%s' "$*" | grep -oE 'test-e2e\.sh|playwright|pytest|vitest|jest|(pnpm|npm|yarn) (run )?test' | head -1)"
+{ (umask 077; printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$started" "$waited" "$(($(date +%s) - started))" "$rc" \
+  "$(printf '%s' "$PWD" | tr '\t\n\r' '   ')" "${state:--}" "${suite:-other}" "$(printf '%s\0' "$@" | cksum | tr ' ' -)" >> "${LOCK%.lock}.tsv"); } 2>/dev/null
 exit "$rc"
