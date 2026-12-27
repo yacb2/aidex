@@ -235,22 +235,9 @@ opus); nothing is passed on the call.
 Exit codes, where the shots go and what a subagent that cannot launch the grader does:
 `references/02-local-first-artifacts.md` § The quality loop.
 
-### Before you say a page is open: check it, in the same turn
+### Before you say a page is open
 
-An earlier `open-page.sh` proves nothing about now: the owner may have closed the tab, or the page was rebuilt since (BL-1032). In every turn that tells the owner a page is open, ready or waiting for an answer, run this first, alone in its command:
-
-```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_page.py" --show <page>.html
-```
-
-| It prints | Do |
-|---|---|
-| `open and current` (exit 0) | say it is open and where: browser, window and tab, from its line |
-| `open but old` (exit 4) or `not open` (exit 5) | run `open-page.sh` on the page in its own command (the hook allows it after this check), then check again |
-| `no such file` (exit 2) | the page was archived or moved: pass the path `open-page.sh` printed |
-| `cannot tell` (exit 3), or the second check still fails | do not say it is open: give the page's path and what the check printed |
-
-`--show` selects the tab in its window without taking the focus, and leaves it alone when the owner is using that window. It can take 12 s right after an open: the browser records a load late.
+In every turn that tells the owner a page is open, first run, alone (BL-1032): `python3 "${CLAUDE_SKILL_DIR}/scripts/check_page.py" --show <page>.html`. Only on `open and current` say it, with its window and tab. `open but old` or `not open`: `open-page.sh` in its own command, then check again. Else give the path and what it printed.
 
 ## Render-per-index rule
 
