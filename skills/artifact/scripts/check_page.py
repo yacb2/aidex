@@ -36,7 +36,8 @@ BROWSERS = {   # bundle id -> application name, user-data dir
 }
 RELOAD, FORWARD_BACK = 8, 0x01000000   # Chromium page transitions: core type, qualifier
 
-# One line per tab, tab-separated; the window's title goes last because it is free text.
+# One line per tab, tab-separated; the window's title goes last because it is free text. Every
+# property is asked once per window: under load each question to the browser can take 0.5 s.
 LIST = '''tell application "%s"
   set out to ""
   set wi to 0
@@ -44,9 +45,10 @@ LIST = '''tell application "%s"
     set wi to wi + 1
     set ids to id of tabs of w
     set urls to URL of tabs of w
+    set ttl to title of active tab of w
     set head to (wi as text) & tab & (minimized of w) & tab & (active tab index of w) & tab & (count of ids)
     repeat with i from 1 to count of ids
-      set out to out & head & tab & i & tab & (item i of ids) & tab & (item i of urls) & tab & (title of active tab of w) & linefeed
+      set out to out & head & tab & i & tab & (item i of ids) & tab & (item i of urls) & tab & ttl & linefeed
     end repeat
   end repeat
   return out
