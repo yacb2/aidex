@@ -1,5 +1,12 @@
 # The six-layer model
 
+## Contents
+
+- [The six-layer model](#the-six-layer-model)
+- [The layer-assignment rubric](#the-layer-assignment-rubric)
+- [Which browser tests stay](#which-browser-tests-stay)
+- [Vocabulary: "pyramid" versus "trophy"](#vocabulary-pyramid-versus-trophy)
+
 What a backend + SPA frontend + browser stack admits as distinct test
 layers, built from what each tool's own documentation says it is for — not from a
 transcribed consultation artifact. Each layer names the tool, the primary source that
