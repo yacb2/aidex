@@ -130,16 +130,30 @@ for i in $(seq 1 40); do
   [ "$(cut -f4 "$L" | grep -cx "concurrent-$i")" -eq 1 ] || fail "note concurrent-$i not exactly once"
 done
 
-# F3: the append waits for the lock record_escape.py holds while it writes
+# F3: the append waits for the lock record_escape.py holds while it writes. Both sides report by
+# file, never by elapsed time: on a loaded machine an interpreter took longer to start than the
+# 2 s the holder used to keep the lock, and the writer was blamed for a lock already free.
 reset; before="$(cksum < "$L")"
-python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); time.sleep(2)' "$TMP/.review-yield.lock" &
+until_file() { local i; for ((i = 0; i < 600; i++)); do [ -e "$1" ] && return 0; sleep 0.1; done; return 1; }
+python3 -c 'import fcntl,os,sys,time
+f=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); open(sys.argv[2],"w").close()
+end=time.time()+300   # and it stops with the test: the EXIT trap removes "held"
+while os.path.exists(sys.argv[2]) and not os.path.exists(sys.argv[3]) and time.time()<end: time.sleep(0.05)' "$TMP/.review-yield.lock" "$TMP/held" "$TMP/free" &
 holder=$!
-python3 -c 'import os,sys,time; p=sys.argv[1]; [time.sleep(0.05) for _ in range(40) if not os.path.exists(p)]' "$TMP/.review-yield.lock"
-python3 "$S" --ledger "$L" --author $AG --verdict clean --sha abc1234 --date 2026-12-06 --note locked >/dev/null 2>&1 &
+until_file "$TMP/held" || fail "holder never took the lock (setup)"
+# The script runs unchanged; the wrapper only reports that it has reached its flock call.
+python3 -c 'import fcntl,runpy,sys
+real=fcntl.flock; mark=sys.argv[1]
+def flock(*a): open(mark,"w").close(); return real(*a)
+fcntl.flock=flock; sys.argv=sys.argv[2:]; runpy.run_path(sys.argv[0],run_name="__main__")' "$TMP/reached" \
+  "$S" --ledger "$L" --author $AG --verdict clean --sha abc1234 --date 2026-12-06 --note locked >/dev/null 2>&1 &
 writer=$!
-python3 -c 'import time; time.sleep(0.7)'
+for ((i = 0; i < 600; i++)); do [ -e "$TMP/reached" ] && break; kill -0 "$writer" 2>/dev/null || break; sleep 0.1; done
+[ -e "$TMP/reached" ] || fail "the writer never asked for the ledger lock"
+sleep 0.7
 [ "$(cksum < "$L")" = "$before" ] || fail "append did not wait for the ledger lock"
 kill -0 "$writer" 2>/dev/null || fail "writer finished while the lock was held"
+touch "$TMP/free"
 wait "$holder" "$writer"
 [ "$(cut -f4 "$L" | grep -cx locked)" -eq 1 ] || fail "row not appended after the lock was released"
 

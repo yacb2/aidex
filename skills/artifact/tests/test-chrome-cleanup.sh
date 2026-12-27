@@ -30,6 +30,7 @@ wait_for() {  # <seconds> <command...>: poll until the command succeeds
 }
 alive() { pgrep -f -- "$FAKE .*--user-data-dir=$1" > /dev/null; }
 gone() { ! alive "$1"; }
+no_dir() { [[ ! -d "$1" ]]; }
 
 for pair in test-composer-functional.sh:composer-fn test-figures-script.sh:figscript; do
   t="${pair%%:*}"; prefix="/tmp/${pair##*:}-"
@@ -50,12 +51,13 @@ for pair in test-composer-functional.sh:composer-fn test-figures-script.sh:figsc
   # Cell 2: an orphan left by a SIGKILLed run is swept when the test next starts.
   orphan="$(mktemp -d "${prefix}XXXXXX")"
   ( "$FAKE" --headless=new --user-data-dir="$orphan/profile" > /dev/null 2>&1 & )
-  wait_for 3 alive "$orphan/" || fail "$t: could not plant the orphan (setup)"
+  wait_for 30 alive "$orphan/" || fail "$t: could not plant the orphan (setup)"
   AIDEX_CHROME="$FAKE" bash "$HERE/$t" > /dev/null 2>&1 &
   tpid=$!
-  wait_for 10 gone "$orphan/" \
+  wait_for 30 gone "$orphan/" \
     || fail "$t: an orphaned Chrome from an earlier run was not swept at start"
-  [[ -d "$orphan" ]] && fail "$t: the orphan's /tmp dir was left on disk"
+  # The sweep kills first and deletes next: a loaded machine shows the gap between the two.
+  wait_for 30 no_dir "$orphan" || fail "$t: the orphan's /tmp dir was left on disk"
   kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null
   pkill -9 -f "$FAKE" 2>/dev/null
   rm -rf "$orphan"
