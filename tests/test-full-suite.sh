@@ -98,6 +98,56 @@ for sig in TERM INT; do
   wait "$h" 2>/dev/null
 done
 
+# Every run leaves one line: start, seconds waited, seconds run, exit code, folder, code state, command. The state
+# follows the CONTENT of the workspace's repos, so the log says which runs repeated the same code.
+LOG="$TMP/turn.tsv"
+WS="$TMP/my_ws"; mkdir -p "$WS/.context" "$WS/web/src" "$WS/api"
+for r in "$WS" "$WS/web" "$WS/api"; do git init -q "$r"; git -C "$r" config user.email t@example.com; git -C "$r" config user.name t; done
+printf 'web/\n' > "$WS/.gitignore"   # api/ is not ignored: a nested repo git would record by its commit
+echo note > "$WS/.context/a.md"; echo one > "$WS/web/src/a.ts"; echo x > "$WS/api/a.py"
+for r in "$WS/web" "$WS/api"; do git -C "$r" add -A; git -C "$r" commit -qm first; done
+git -C "$WS" add .gitignore .context; git -C "$WS" commit -qm first
+state() { ( cd "$WS/${1:-web}" && bash "$FS" true ); tail -1 "$LOG" | cut -f6; }
+rm -f "$LOG"
+( cd "$WS/web" && bash "$FS" bash -c $'sleep 1; exit 3 #\ttab' )
+IFS=$'\t' read -r l_start l_wait l_ran l_rc l_cwd l_state l_cmd < "$LOG"
+[[ "$l_start" =~ ^[0-9]{10}$ && "$l_wait" == 0 && "$l_ran" -ge 1 && "$l_rc" == 3 && "$l_cwd" == */my_ws/web && "$l_cmd" == "bash -c sleep 1; exit 3 # tab" ]] \
+  && ok "a run is logged with its wait, time, exit code, folder and command" || fail "log line: $(cat "$LOG")"
+[[ "$l_state" =~ ^\.=[0-9a-f]{40},api=[0-9a-f]{40},web=[0-9a-f]{40}$ ]] && ok "the state names each repo of the workspace" || fail "state: $l_state"
+[[ "$(stat -f %Lp "$LOG" 2>/dev/null || stat -c %a "$LOG")" == 600 ]] && ok "the log is private" || fail "log mode"
+first="$(state)"
+[[ "$first" == "$l_state" && "$(state api)" == "$first" ]] && ok "unchanged code keeps its state, from any folder of the workspace" || fail "state moved: $first"
+echo two > "$WS/web/src/a.ts"; edited="$(state)"
+[[ "$edited" != "$first" && "${edited%%,web=*}" == "${first%%,web=*}" ]] && ok "an edit changes the state of its repo only" || fail "edit: $edited"
+git -C "$WS/web" commit -qam second; [[ "$(state)" == "$edited" ]] && ok "committing the same content keeps the state" || fail "commit changed the state"
+git -C "$WS/api" commit -q --allow-empty -m empty; [[ "$(state)" == "$edited" ]] && ok "an empty commit of a nested repo keeps it too" || fail "a nested commit changed the state"
+echo new > "$WS/web/src/b.ts"; added="$(state)"
+[[ "$added" != "$edited" ]] && ok "an untracked file changes the state" || fail "untracked file not seen"
+git -C "$WS/web" add -A; git -C "$WS/web" commit -qm third; [[ "$(state)" == "$added" ]] && ok "committing that file keeps the state" || fail "commit of a new file changed the state"
+echo more >> "$WS/.context/a.md"; git -C "$WS" commit -qam note; [[ "$(state)" == "$added" ]] && ok "a committed note in .context does not" || fail ".context changed the state"
+echo six > "$WS/web/src/a.ts"; same_size="$(state)"   # as long as "two", in the same second as a commit
+[[ "$same_size" != "$added" ]] && ok "an edit of the same size right after a commit is seen" || fail "same-size edit not seen"
+printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "$TMP" > "$WS/web/.git/hooks/post-index-change"; chmod +x "$WS/web/.git/hooks/post-index-change"
+git -C "$WS/web" config core.splitIndex true
+listing() { ( cd "$WS/web/.git" && find . -type f -exec shasum {} + | sort ); }
+before="$(listing)"; state >/dev/null
+[[ "$(listing)" == "$before" && ! -e "$TMP/hook-ran" ]] && ok "nothing is written in the repo and no hook runs" || fail "the repo's .git changed"
+( cd "$WS" && bash "$FS" true ); [[ "$(tail -1 "$LOG" | cut -f6)" == "$same_size" ]] && ok "the workspace root gives the same state" || fail "root state differs"
+rm -rf "$WS/.git"; [[ "$(state)" =~ ^api=[0-9a-f]{40},web=[0-9a-f]{40}$ ]] && ok "a workspace that is no repo still names its repos" || fail "no-git workspace: $(state)"
+# A folder of workspaces is not a workspace: a lone repo in it is logged by itself.
+mkdir "$TMP/.context" "$TMP/lone repo"; git init -q "$TMP/lone repo"; echo a > "$TMP/lone repo/a"
+( cd "$TMP/lone repo" && bash "$FS" true ); [[ "$(tail -1 "$LOG" | cut -f6)" =~ ^\.=[0-9a-f]{40}$ ]] && ok "a lone repo beside workspaces is logged alone" || fail "lone repo: $(tail -1 "$LOG")"
+rmdir "$TMP/.context"
+( cd "$TMP" && bash "$FS" env DB_PASSWORD=hunter2 true --api-token hunter3 --reporter=dot )
+[[ "$(tail -1 "$LOG" | cut -f7)" == "env DB_PASSWORD=*** true --api-token *** --reporter=dot" ]] && ok "credentials are masked, other arguments are not" || fail "mask: $(tail -1 "$LOG" | cut -f7)"
+# A listing that hangs is cut, with its children, and the suite still runs.
+mkdir "$TMP/slowbin"; printf '#!/bin/sh\nsleep 60\n' > "$TMP/slowbin/shasum"; chmod +x "$TMP/slowbin/shasum"
+t0=$(date +%s); ( cd "$WS/web" && PATH="$TMP/slowbin:$PATH" bash "$FS" true ); took=$(($(date +%s) - t0))
+[[ $took -lt 45 && "$(tail -1 "$LOG" | cut -f6)" == - ]] && ! pgrep -f "$TMP/slowbin/shasum" >/dev/null && ok "a hung listing is stopped (${took} s) and logged as -" || fail "hung listing: ${took} s, $(tail -1 "$LOG" | cut -f6)"
+mkdir "$TMP/plain"; ( cd "$TMP/plain" && bash "$FS" true ); [[ "$(tail -1 "$LOG" | cut -f6)" == - ]] && ok "outside a repo the state is -" || fail "no-repo state: $(tail -1 "$LOG")"
+rm -f "$LOG"; mkdir "$LOG"; out="$(cd "$TMP/plain" && bash "$FS" bash -c 'exit 5' 2>&1)"; rc=$?
+[[ $rc -eq 5 && -z "$out" ]] && ok "a log that cannot be written changes nothing" || fail "unwritable log: rc=$rc $out"
+
 bash "$FS" >/dev/null 2>&1; rc=$?
 [[ $rc -eq 64 ]] && ok "no command is a usage error" || fail "no command rc=$rc"
 [[ $failures -eq 0 ]] || exit 1

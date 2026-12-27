@@ -24,11 +24,41 @@
 #   other way round: a runner that takes this turn while holding that lock can deadlock.
 # - A call inside a run that already holds the turn runs at once.
 #
+# - Every run adds a line to ~/.cache/full-suite.tsv (private to the user): start, seconds
+#   waited, seconds run, exit code, folder, code state, command. The state is one content hash
+#   per repo of the workspace, so the log says how much time goes to code that already passed.
+#
 # Exit code: the command's own; 64 for no command.
 set -u
 LOCK="${FULL_SUITE_LOCK:-$HOME/.cache/full-suite.lock}"
 
 [ $# -gt 0 ] || { echo "usage: full-suite <command...>" >&2; exit 64; }
+
+# One hash per repo of the workspace: the nearest folder upwards with .context/ or a compose
+# file, and its direct children. It reads the files git would track, uncommitted and untracked
+# ones included and notes (.context) left out, so a commit of the same content keeps the hash.
+# Read only: no index, object or hook of the repo is touched. Not seen: ignored files (.env),
+# edits inside a submodule, tools, images and databases.
+code_state() {
+  local ws="$PWD" d hash out=""
+  until [ -d "$ws/.context" ] || [ -f "$ws/docker-compose.yml" ]; do
+    [ "$ws" != / ] || break
+    ws="$(dirname "$ws")"
+  done
+  # None found, or a folder of workspaces: this repo alone.
+  if [ "$ws" = / ] || compgen -G "$ws/*/.context" >/dev/null; then
+    ws="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  fi
+  for d in "$ws" "$ws"/*/; do
+    [ -e "${d%/}/.git" ] || continue
+    hash="$(cd "$d" && git -c core.fsmonitor=false ls-files -z -co --exclude-standard -- . ':(exclude).context' \
+      | xargs -0 shasum 2>/dev/null | LC_ALL=C sort -u | shasum)"
+    d="${d%/}"; [ "$d" != "$ws" ] || d=.
+    out="$out,${d##*/}=${hash%% *}"
+  done
+  [ -n "$out" ] && echo "${out#,}"
+}
+if [ "${1:-}" = --code-state ]; then code_state; exit; fi   # internal: called below under a time limit
 
 # True when this process already runs inside the turn: a nested full-suite (the variable), or
 # a plain `lockf ... <lock> <command>` further up. Waiting then would be waiting on ourselves.
@@ -58,6 +88,7 @@ exec 9>>"$LOCK" || exit 1
 # flock on our own fd, through perl: `lockf <fd>` retries in a loop while it waits (half a core).
 turn() { perl -MFcntl=:flock -e 'open(my $h, ">&=", 9) or exit 2; exit(flock($h, LOCK_EX | (shift)) ? 0 : 1)' "$1"; }
 command -v perl >/dev/null 2>&1 || { echo "full-suite: perl not found; running without the turn" >&2; exec "$@" 9>&-; }
+waited=0
 if ! turn 4; then   # 4 = LOCK_NB: do not wait yet
   holder="$(cat "$LOCK.holder" 2>/dev/null)"
   pid="${holder#pid=}"; pid="${pid%% *}"
@@ -65,9 +96,16 @@ if ! turn 4; then   # 4 = LOCK_NB: do not wait yet
   echo "full-suite: another full suite holds the turn ($holder); waiting. Current holder: $LOCK.holder" >&2
   t0="$(date +%s)"
   turn 0 || { echo "full-suite: could not take the turn on $LOCK" >&2; exit 1; }
-  echo "full-suite: turn taken after $(($(date +%s) - t0)) s" >&2
+  waited=$(($(date +%s) - t0))
+  echo "full-suite: turn taken after $waited s" >&2
 fi
 printf 'pid=%s since=%s cwd=%s command=%s\n' "$$" "$(date '+%Y-%m-%d %H:%M')" "$PWD" "$*" > "$LOCK.holder"
+
+# At most 20 s, in a process group of its own that is killed whole: a slow disk cannot keep the turn.
+state="$(perl -e '$p = fork; if (!$p) { setpgrp; exec @ARGV or exit 1 }
+  $SIG{$_} = sub { kill "KILL", -$p; exit 1 } for qw(ALRM INT TERM HUP); alarm 20; waitpid $p, 0; exit($? ? 1 : 0)' \
+  "$BASH" "$0" --code-state 9>&- 2>/dev/null)" || state=-
+started="$(date +%s)"
 
 # This shell alone holds the turn: the suite runs without fd 9, so a server it leaves behind
 # keeps nothing. A signal stops the suite and every process under it, and the turn is freed
@@ -87,4 +125,8 @@ trap stop TERM INT HUP
 wait "$child"; rc=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done   # a trapped signal ends wait early
 rm -f "$LOCK.holder"
+# Values that look like a credential are masked: this file outlives the run.
+clean() { printf '%s' "$1" | tr '\t\n\r' '   ' | sed -E 's/([[:alnum:]_-]*(pass|token|secret|key|PASS|TOKEN|SECRET|KEY)[[:alnum:]_-]*[= ])[^ ]+/\1***/g'; }
+{ (umask 077; printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$started" "$waited" "$(($(date +%s) - started))" "$rc" \
+  "$(clean "$PWD")" "${state:--}" "$(clean "$*")" >> "${LOCK%.lock}.tsv"); } 2>/dev/null
 exit "$rc"
