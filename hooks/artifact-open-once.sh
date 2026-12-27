@@ -75,6 +75,9 @@
 #     PostToolUse rows (wrap && open) carry their own marker, so another call's failure keeps
 #     them. A command that opened the page and failed later (`open-page.sh P && grep -q x P`)
 #     loses its record too: harmless, the next open-page.sh of P is a reload.
+#     A failed `check_page.py P` (BL-1032: P is not open, or its tab is older than the file)
+#     releases P the same way: its record says open, the browser says otherwise, and the repair
+#     is an open-page.sh in this same turn. The check itself is never counted as an open.
 #
 # Commands are read as the shell would split them (command_segments): ; & | ( ) and newlines
 # separate commands only outside quotes; `#` comments, heredoc bodies and `$((...))` are not
@@ -461,6 +464,25 @@ def wrapped_outs(command, cwd):
     return outs
 
 
+def release_checked(data):
+    """PostToolUseFailure of a check_page.py that answered `not open` or `open but old`: the open
+    rows of that page go, so the open-page.sh that repairs it is not a repeat. The page is read
+    from the answer itself (an absolute path), so `cannot tell` and any other failure release none."""
+    if "check_page.py" not in ((data.get("tool_input") or {}).get("command") or ""):
+        return
+    pages = set(re.findall(r"^(?:not open|open but old): (/.*?\.html?) \| ", str(data.get("error")), re.M | re.I))
+    _, state, _ = state_files(data)
+    if not pages or not os.path.isfile(state):
+        return
+    with open(state) as fh:
+        lines = fh.readlines()
+    kept = [line for line in lines
+            if line.startswith("id\t") or os.path.realpath((parse_row(line) or ("", ""))[1]) not in pages]
+    if kept != lines:
+        with open(state, "w") as fh:
+            fh.writelines(kept)
+
+
 def drop_failed_open(data):
     """PostToolUseFailure: the call opened nothing (open-page.sh exit 3, 1 or 2), so the rows
     its PreToolUse recorded go: a retry is not a repeat and Stop does not count it. Rows are
@@ -566,6 +588,7 @@ if data.get("hook_event_name") in ("PostToolUse", "Stop"):
 
 if data.get("hook_event_name") == "PostToolUseFailure":
     try:
+        release_checked(data)
         drop_failed_open(data)
     except Exception:
         pass
@@ -789,8 +812,8 @@ try:
                       "rebuilt since. A reload is allowed after the page is rebuilt: rebuild "
                       "it, then run open-page.sh again in its own command, after the "
                       "rebuild has finished (chained with the rebuild it is refused, "
-                      "because this check runs before the rebuild). Otherwise say in your reply that the "
-                      "owner should reload that tab; their next message clears this."]
+                      "because this check runs before the rebuild). If the tab may be gone or old, "
+                      "run check_page.py on the page, alone: when it says so, open-page.sh is allowed."]
         else:
             lines += ["",
                       "skills/artifact/references/route-b.md, step 7 (Open it locally): open the page ONCE, when it "

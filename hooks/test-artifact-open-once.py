@@ -705,10 +705,10 @@ def failure_cells():
         transcript(tr, 1)
         cmd = OP + " " + page
 
-        def failed(sess, tid, command=cmd):
+        def failed(sess, tid, command=cmd, error="Exit code 3"):
             return event("PostToolUseFailure", home, tr, session=sess, tool_name="Bash",
                          tool_use_id=tid, tool_input={"command": command},
-                         error="Exit code 3", is_interrupt=False)
+                         error=error, is_interrupt=False)
 
         check("failure: first open-page.sh allowed", run(cmd, home, "f1", tr, tool_use_id="t1")[:2], (0, ""))
         rc, so = failed("f1", "t1")
@@ -760,6 +760,25 @@ def failure_cells():
         failed("f3", "t6", frag)
         check("failure: a rejected spelling spends nothing once its failure arrives",
               run(cmd, home, "f3", tr, tool_use_id="t7")[:2], (0, ""))
+
+        # BL-1032: a failed check_page.py (not open / old) releases that page, and only that one.
+        chk = "python3 /x/skills/artifact/scripts/check_page.py --show "
+        run(cmd, home, "f7", tr, tool_use_id="t20")
+        run(OP + " " + other, home, "f7", tr, tool_use_id="t21")
+        check("check: running it is never refused", run(chk + page, home, "f7", tr, tool_use_id="t22")[:2], (0, ""))
+        check("check: a check that passes releases nothing", run(cmd, home, "f7", tr, tool_use_id="t23")[1], "deny")
+        real = os.path.realpath(page)
+        failed("f7", "t24", chk + page, "Exit code 3\ncannot tell: %s | Microsoft Edge did not answer" % real)
+        check("check: `cannot tell` releases nothing", run(cmd, home, "f7", tr, tool_use_id="t28")[1], "deny")
+        failed("f7", "t24", chk + page + " && false", "Exit code 1\nopen and current: %s | x" % real)
+        check("check: a later command failing releases nothing", run(cmd, home, "f7", tr, tool_use_id="t29")[1], "deny")
+        for code, word in ((4, "open but old"), (5, "not open")):
+            failed("f7", "t24", "cd %s && %sp.html" % (pages, chk), "Exit code %d\n%s: %s | x" % (code, word, real))
+            check("check: after `%s` the repair is allowed" % word,
+                  run(cmd, home, "f7", tr, tool_use_id="t25%d" % code)[:2], (0, ""))
+        check("check: the repair is counted again", run(cmd, home, "f7", tr, tool_use_id="t26")[1], "deny")
+        check("check: the other page stays counted",
+              run(OP + " " + other, home, "f7", tr, tool_use_id="t27")[1], "deny")
 
 
 def main():

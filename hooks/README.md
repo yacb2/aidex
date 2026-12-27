@@ -190,6 +190,8 @@ is the map.
    other schemes, and `open` inside quotes or a heredoc body pass. A call that fails
    (PostToolUseFailure: `open-page.sh` exit 3 = not opened to protect the profile) drops what
    its PreToolUse recorded, so the retry is not a repeat and Stop does not count it.
+   A failed `check_page.py <page>` (not open, or open but old; BL-1032) drops the page's
+   records too, so the `open-page.sh` that repairs it is allowed in the same turn.
 
 1. **Once per user turn** (BL-294, 2026-09-01). A path already `open`ed since the last
    thing the user said is refused. Per turn and never per session, because a
