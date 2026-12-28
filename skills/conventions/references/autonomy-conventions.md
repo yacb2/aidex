@@ -52,7 +52,7 @@ A process that runs unattended fails by **stopping when it should not**:
   stop.
 - **Mode B — the re-confirmation.** A step the skill already mandates and the user
   already authorized by invoking the workflow ("should I commit? is the message
-  OK? should I hand off?"). → **Do it; do not re-confirm.**
+  OK?"). → **Do it; do not re-confirm.**
 
 ## The native model (why `allow` is not the lever)
 
@@ -94,20 +94,10 @@ Classify before you pause:
    — finish all safe work, leave the publish undone, and surface it at the end as
    the one open question, and as an `OPEN OWED` delta where a chain ledger exists
    (see *A deferral must outlive its run* below).
-3. **A step this skill/spec already mandates** (review, commit, handoff, message
-   authoring) → **do it; do not re-confirm.** (Mode B.)
-
-   **Precedence over `session-handoff`.** That skill instructs the agent to propose a
-   handoff and confirm before running it. The guard is correct for a *conversational*
-   session, where handing off is the user's call. **Inside an active unattended run it
-   is superseded by this clause**: the handoff is a mandated step and runs without
-   asking. Both files load into the same session, so the conflict is live rather than
-   theoretical, and the observed symptom is a run pausing to ask permission to hand off
-   — precisely the stop the process exists to prevent (field-observed 2026-08-01).
-   Outside a run, `session-handoff`'s propose-first behaviour is unchanged — unless
-   the user grants a **standing in-session authorization** ("haz handoff cada vez que
-   necesites, no me lo consultes"): that grant switches the guard off for the rest of
-   the session and is not re-asked.
+3. **A step this skill/spec already mandates** (review, commit, message
+   authoring) → **do it; do not re-confirm.** (Mode B.) Context depth is not a step and
+   not a stop: Claude Code compacts the session and the run goes on
+   (`checkpoint-conventions.md` § 4).
 4. **Autonomous — proceed, and log any bifurcation.** Everything safe + additive,
    including dependency changes (install / update / downgrade), **additive
    migrations**, and an unforeseen non-breaking decision under your authorship. A
@@ -132,9 +122,9 @@ the trust the unattended classes depend on.
 ### A deferral must outlive its run
 
 Classes 1 and 2 both end in "surface it at the end", and the end of a run is not where
-anyone is standing when the run spans sessions: a handoff re-drafts the brief from
-scratch, so the final summary is exactly what does not survive: a deferral recorded only
-there is absent one link later, with no record it had ever been owed.
+anyone is standing when the run outlives its context: a compaction or a new session
+re-drafts the summary from scratch, so a deferral recorded only there can be absent one
+jump later, with no record it had ever been owed.
 
 So where a chain ledger exists, a deferral is an **`OPEN OWED` delta as well** — not
 instead of the final summary, in addition to it. An item there leaves only when a
@@ -218,7 +208,7 @@ safe?", not merely "is it in the allow-set?".
    apply the inline rule above and proceed. It is a forcing function, not a single point of failure.
 3. **ASK is batched and deferred** — surfaced once, at the end, after all safe work is
    done. The run never silently waits (the Stop-hook deadlock failure mode). "The end"
-   is the end of the RUN, not of the session: where the run spans a handoff, the batched
+   is the end of the RUN, not of the session: where the run spans a compaction or a new session, the batched
    ASK is also an `OPEN OWED` delta (see *A deferral must outlive its run*).
 
 The decision is made by the **main-loop executor** — where the stop-to-ask decision
@@ -249,7 +239,7 @@ The fix is a **work-list** ([`worklist-conventions.md`](worklist-conventions.md)
 initial phase fixes the ordered queue of items + the gate policy once, as a durable
 `.context/worklists/` artifact; execution walks it (`worklist-advance.sh`) without
 re-asking. This extends front-loading from "within one process" to "across a chained
-work-list", and the queue survives handoff.
+work-list", and the queue survives a compaction or a new session.
 
 ### The three classes of mid-run question
 
@@ -329,7 +319,7 @@ word here would make every "verify the harness" line ambiguous.
   may run autonomously; anything to keep in `deny`) so execution needs no questions.
 - **plan-exec** — resolve all clarifications at **Orient** (phase 0), then run
   every phase autonomously. Planned migrations/deps execute without asking; commit
-  per phase, review, handoff are mandated (do them). Mid-run non-destructive
+  per phase and review are mandated (do them). Mid-run non-destructive
   bifurcation → do + document (in the plan doc / final summary, and as an `OPEN OWED`
   delta where a chain ledger exists). Only publish stays gated, surfaced at the end if
   not pre-authorized. **Apply the arbiter policy**

@@ -559,7 +559,8 @@ abandoned is logged as one. Close-out copies them all into the final summary
 Do **not** scatter execution notes into header blockquotes, front-matter prose,
 or per-task appendices: one carrier, because three drift apart.
 Larger captures go to `.context/proofs/<slug>/` with a link. **Orient-time reads
-may skip Execution log entries for completed phases**; the log is excluded from
+may skip Execution log entries for completed phases**, except the newest one, which holds
+the resume state (`checkpoint-conventions.md` § 4); the log is excluded from
 the size budgets above.
 
 ---

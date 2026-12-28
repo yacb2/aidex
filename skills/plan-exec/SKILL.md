@@ -8,8 +8,8 @@ model-policy: per-stage
 # Plan Execution
 
 Drive the implementation of a written multi-phase plan with consistent
-between-phase discipline: review the diff, commit, and hand off the session
-when context grows. This skill centralizes
+between-phase discipline: review the diff, commit, and leave the resume state on
+disk. This skill centralizes
 the workflow so the user does not have to repeat it in every prompt.
 
 ## Default autonomy
@@ -36,9 +36,8 @@ The operative rule here:
   [`references/01-unattended-batch-execution.md`](references/01-unattended-batch-execution.md)
   § Promotion at Orient. It is a kickoff decision, **never a mid-run interruption**.
 - **Do not re-ask for steps this skill mandates.** Invoking plan-exec authorizes you
-  to code-review the diff, author the commit message, commit per phase, and hand off
-  when context grows. Do them — never stop to ask "should I commit? is the message
-  OK? should I review? should I hand off?"
+  to code-review the diff, author the commit message and commit per phase. Do them —
+  never stop to ask "should I commit? is the message OK? should I review?"
 - **Planned migrations and dependency changes are autonomous.** If the plan calls
   for a migration or a dep install/update/downgrade, run it — commit, deps, and
   additive migrations are not gated. A **destructive migration** (data loss) is the
@@ -214,7 +213,7 @@ For each phase in order:
 > pure machine gate (e.g. "make all `<suite>` pass" / "type-check clean"), that one phase may be
 > spec'd as a loop via `loop` and run by `/goal`/`ralph-loop` — mirroring the `plan` →
 > `loop` pointer at the phase level. **Do not loop the executor itself:** the between-phase
-> checkpoint (review/commit/handoff) is judgment work, and irreversible steps
+> checkpoint (review/commit) is judgment work, and irreversible steps
 > (push/release/deploy) stay outside any auto-loop and human-gated. (`commit` is
 > not irreversible — it is part of the checkpoint, not a gated step.)
 
@@ -224,7 +223,7 @@ After each phase passes verification, before starting the next phase, run the sh
 checkpoint — **read**
 `${CLAUDE_PLUGIN_ROOT}/skills/conventions/references/checkpoint-conventions.md` **and follow its
 four moves** (scoped review with its recorded anchor and findings addressed by remedy · commit · register-don't-discuss ·
-auto-handoff without asking). It is one canon with two consumers (this skill and the
+resume state on disk, with no handoff). It is one canon with two consumers (this skill and the
 backlog sweep) and is not restated here; `test_checkpoint_lockstep.sh` fails this file if
 it grows its own copy. What is plan-specific:
 
@@ -244,8 +243,6 @@ it grows its own copy. What is plan-specific:
 - **Which model runs which step** — orchestrate, implement, and do the mechanical work
   with different models
   ([`references/04-model-tiering.md`](references/04-model-tiering.md)).
-- **The seed's `slug:` line is the PLAN's name** plus the phase — the name existed before
-  the first handoff and does not move. `CHARTER` comes from the plan's name and goal.
 
 ### 3. Final phase
 

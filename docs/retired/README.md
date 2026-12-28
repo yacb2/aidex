@@ -56,3 +56,12 @@ same project (316 shown and 0 followed since it became visible on 2026-10-17). T
 session start. The memory audit itself (`/aidex:aidex memory`) is unchanged. Its only input, the
 `--stamp` flag of `skills/aidex/scripts/memory-sweep.py` (and `dir_digest`), went with it: nothing else
 read the stamp. Re-wiring the hook means restoring both from git history.
+
+`hooks/context-depth-nudge.sh` and its test `hooks/test-context-depth-nudge.py`, retired 2026-12-28:
+the UserPromptSubmit line that reported context depth at 300k, 350k and 400k and pointed at a handoff.
+Over 24 days, 195 of 278 handoffs to a new session came from depth, and 252 of the 278 went on with the
+same work. In a hand-read sample of 56 jumps, handoffs lost or weakened 12 of 69 open items and Claude Code's own
+compactions 1 of 230; tool errors per call did not rise from 50k to 500k. The order to hand off
+between phases (`checkpoint-conventions.md` § 4) went with it, and so did the `AIDEX_DEPTH_NUDGE` switch.
+A statusline that needs the depth must take the `max` over `usage.iterations`, never the top-level
+sum, which adds the iterations of a turn and overstates it: the script shows how.

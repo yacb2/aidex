@@ -13,7 +13,7 @@ below, and each consumer must point here instead of carrying its own numbered co
   - [1. Code-review the diff — scope first, verdict with its anchor](#1-code-review-the-diff--scope-first-verdict-with-its-anchor)
   - [2. Commit](#2-commit)
   - [3. Defer what the unit uncovered — register it, never discuss it](#3-defer-what-the-unit-uncovered--register-it-never-discuss-it)
-  - [4. Context check → auto-handoff, never asked](#4-context-check--auto-handoff-never-asked)
+  - [4. Resume state on disk, then keep going](#4-resume-state-on-disk-then-keep-going)
 
 ## The unit
 
@@ -92,38 +92,27 @@ sweep` from a sweep. `origin_ref` survives the run's archival, which is why the 
 never a path. **No pause**, and the deferral is its own commit, kept out of the unit's
 diff (`plan-exec/references/03-deferring-emergent-work.md`). A deferral must outlive
 the run that made it: it also goes in the run's final record (the plan's Execution log; the
-sweep report) — not only in a handoff seed, which is exactly what a handoff drops.
+sweep report), not only in the conversation, which a compaction summarizes.
 
-### 4. Context check → auto-handoff, never asked
+### 4. Resume state on disk, then keep going
 
-The trigger is a number, not an impression: **at 350k tokens of context** — the band
-`hooks/context-depth-nudge.sh` reports — **hand off at the next unit boundary,
-automatically.** Never on call count, and never mid-unit: a hop costs about 40% fact
-survival, so it has to buy more than it drops. Where no depth is reported, fall back
-to the estimate — long tool outputs, many file reads, several units in one session. A known
-pause of more than an hour is a trigger too: on return the session re-creates a median 150k
-tokens of cache at write price, about four handoffs' worth. Handoff is a mandated step of
-the running process, never a question
-(`skills/conventions/references/autonomy-conventions.md` class 3). If a session-handoff skill is installed, invoke it and
-**auto-compose the seed** yourself; otherwise `/compact` or continue in-session. Never
-hard-depend on any handoff skill.
+**The run never hands off to a new session because of context depth or a pause.** Claude
+Code compacts the session by itself and the run goes on in it: never stop, ask or open a
+new session for that. Hand off only when the user asks for it.
 
-The seed carries: the run's path (plan file, or work-list), the current position (first
-unchecked box; the item just closed), what was just completed, what is next, the
-**autonomy surface / mode** in effect, the **language rule**, baseline-failure notes,
-and — for a sweep — **what ran and with which exit codes, and what is ungated**.
-**Environment and data claims carry their standing — VERIFIED (re-checked now, check
-named) or ASSUMED — never bare fact**: an arriving session repeats the seed as truth, and
-seeds have asserted a DB state that was false and a UI control that did not exist.
+A compaction is safe when what the next unit needs is on disk, not only in the
+conversation. Before the next unit starts, the run's own record (the plan's Execution log;
+the work-list's `## Checkpoints`, added above `## Deferred / emergent` when absent) holds: the current position (first unchecked box; the item
+just closed), what was just completed, what is next, the **autonomy surface / mode** in
+effect, the **language rule**, baseline-failure notes, and, for a sweep, **what ran and with
+which exit codes, and what is ungated**. **Name the record's path in the
+conversation at every checkpoint**, so that the summary carries it, and after a compaction
+re-read the record before acting on the summary.
+**Environment and data claims carry their standing: VERIFIED (re-checked now, check
+named) or ASSUMED, never bare fact.** A later context repeats the record as truth, and
+such records have asserted a DB state that was false and a UI control that did not exist.
 
-**The seed's `slug:` line names the chain and comes from the run's own name** — the plan's
-name, or the work-list's — with the unit appended; never a phrase composed at this hop.
-A chain that renames itself renders as unrelated rows in the `--resume` picker.
-
-**Where a chain ledger exists, two things go to it as DELTA lines, never as seed text:**
-`CHARTER` (once, at the first handoff) and `OPEN OWED` (a decision the run deferred rather
-than took — a class-1 skip, a class-2 publication left unpublished). A deferral carried
-only as seed summary text is gone one link later, with no record that it was owed.
-
-Context exhaustion is not a judgment call: it never routes to the arbiter policy — it
-just hands off.
+**Where a chain ledger exists, a decision the run deferred rather than took** (a class-1
+skip, a class-2 publication left unpublished) goes to it as an `OPEN OWED` delta line. A
+deferral carried only in a summary is gone one compaction later, with no record that it was
+owed.

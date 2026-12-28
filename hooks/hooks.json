@@ -1,5 +1,5 @@
 {
-  "description": "aidex plugin hooks — memory save gate, docker orphan nudge, references-root gate, generated-html edit gate, first-test-write gate, artifact open-once (+ wrap-without-open Stop check), context-depth nudge, subagent poll guard, full-suite turn guard, decision-capture nudge, opt-in delegation rule core (SessionStart, userConfig delegation_rule_core, default off)",
+  "description": "aidex plugin hooks — memory save gate, docker orphan nudge, references-root gate, generated-html edit gate, first-test-write gate, artifact open-once (+ wrap-without-open Stop check), subagent poll guard, full-suite turn guard, decision-capture nudge, opt-in delegation rule core (SessionStart, userConfig delegation_rule_core, default off)",
   "hooks": {
     "SessionStart": [
       {
@@ -66,16 +66,6 @@
           }
         ],
         "matcher": "Bash"
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/context-depth-nudge.sh\""
-          }
-        ]
       }
     ],
     "PostToolUse": [

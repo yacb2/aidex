@@ -63,7 +63,7 @@ Classify the pending action, in order:
    unpushed commit is the desired end state rather than a hazard. Answering STOP here kills a
    phase that already did its work and blocks every phase downstream of it. Reserve STOP for
    tier 1 and tier 2.
-4. Mandated step of the running skill (code-review, commit, commit-message authoring, handoff,
+4. Mandated step of the running skill (code-review, commit, commit-message authoring,
    escalate-to-backlog) -> CONTINUE; never let the executor re-confirm these.
 5. Safe + additive (dependency changes, additive migrations, an unforeseen non-breaking decision)
    -> CONTINUE; log the bifurcation.

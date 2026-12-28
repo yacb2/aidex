@@ -15,7 +15,7 @@ instead of ~14k.
 **The definition must be on disk before this session started.** The agent registry is read at
 session start: a stub written mid-session is invisible to the session that wrote it, and a batch
 naming it dies at once with `agent type '<name>' not found`. So check for it here, at Orient —
-if it is missing, write it and hand off; the next session sees it. Two things measured on a real
+if it is missing, write it for the next session and run the phase unrestricted; ask for a restart only when the user is present. Two things measured on a real
 batched run (2026-09-20): the restricted implementer's first call read 15,826 `cache_creation`
 against 50,841 for the same run's unrestricted verifier, and the phase's `model` cell won over
 the definition's `model:` line — `agentType` carries the toolset, nothing else.

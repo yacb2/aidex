@@ -132,11 +132,10 @@ at zero tokens, into a single self-contained HTML page:
 
 ### Hooks
 
-Five hooks ship wired by `hooks/hooks.json` and start working the moment the plugin is
-installed: `memory-save-gate.sh`,
-`references-root-gate.sh`, `first-test-write-gate.sh` and `artifact-open-once.sh` (PreToolUse), and
-`context-depth-nudge.sh` (UserPromptSubmit).
-The retired ones are kept in `hooks/` for the record; what each does and why lives in
+The hooks in `hooks/hooks.json` start working the moment the plugin is
+installed, among them `memory-save-gate.sh`,
+`references-root-gate.sh`, `first-test-write-gate.sh` and `artifact-open-once.sh` (PreToolUse).
+The retired ones are kept in `docs/retired/hooks/` for the record; what each does and why lives in
 `hooks/README.md`.
 
 ### Rules
@@ -162,7 +161,7 @@ skill's `references/`, cited by the skills that need it (see
 | **`loop`** | User-invoked + context-triggered | Designs agentic loops — writes a `.context/loops/` loop-spec (goal + verifiable gate + state file + guardrails + engine), then hands off execution to native `/goal`, `/loop`, the ralph-loop plugin, or `claude -p`. Sub-actions: `/aidex:loop design` · `new` · `run`. |
 | **`workflow`** | User-invoked + context-triggered | Designs one-shot multi-agent fan-out / decomposition orchestrations — writes a `.context/workflows/` spec (goal + fan-out shape + per-agent model table + gate policy) before the Workflow runs. |
 | **`comm`** | User-invoked + context-triggered | Captures inbound/outbound communications into `.context/communications/{received,sent}/` — emails, WhatsApp, calls, meetings — with channel/direction/from/to front-matter. Body stays in the native language of the communication (exempt from English-only). |
-| **`plan-exec`** | User-invoked + context-triggered | Executes a written multi-phase plan (typically a `.context/plans/` doc) phase-by-phase, enforcing between-phase discipline: code-review, commit, and handoff when context grows. Routes back to `plan` for plan creation. |
+| **`plan-exec`** | User-invoked + context-triggered | Executes a written multi-phase plan (typically a `.context/plans/` doc) phase-by-phase, enforcing between-phase discipline: code-review, commit, and the resume state on disk, so a compaction loses nothing. Routes back to `plan` for plan creation. |
 | **`review`** | User-invoked + context-triggered | Reviews code **as it stands** — a module, feature, path, or whole app — where every built-in instrument (`/code-review`, `/simplify`, `/security-review`) is anchored to a diff. Measures the target first (`resolve-review-target.sh`: files, LOC, security/perf surface, size class), proposes which finder angles are worth launching and what they cost, then fans out find→verify across four lenses (correctness · simplify · security · perf). An oversize target is refused **as a single pass** — a small-target finder count spread over a whole app produces a sample, and a sample reported as a review is the failure that check exists to stop — and `--partition` then emits the split to phase it: one part per immediate subdirectory, each measured as a target in its own right, the parts summing to the whole. The union of the phases is the coverage one sampled pass never had. |
 | **`bugfix`** | User-invoked + context-triggered | Guided TDD bug fixing: investigate → write a RED regression test → fix → GREEN → commit test and fix together. Detects test runners from project config; stack-agnostic. |
 | **`worktree`** | User-invoked + context-triggered | Creates and destroys fully isolated worktrees — one git worktree per participant repo, its own port slot, its own compose stack. The mechanism ships as `worktree.sh`; a project supplies only parameters in `.context/worktrees/config.env`. **One path, not tiers:** a worktree is born with its full stack always (`--no-infra` is the explicit code-only opt-out), because full isolation now costs ~25s to create and ~3s to tear down. `down` verifies nothing is left attributable to the slug, reports host processes it will not kill, and with `--delete-branch` removes the branch `new` created — via `git branch -d`, which refuses an unmerged branch, unless its tip is the head of a merged PR (squash merges). |

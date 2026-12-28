@@ -251,13 +251,13 @@ audit findings this plan resolved that may now be closeable (closure propagation
 ## Offer to execute (multi-phase plans only)
 
 After writing a plan with **≥ 2 phases**, offer phase-by-phase execution via
-`plan-exec` (review → commit → handoff between phases). Single-phase or
+`plan-exec` (review → commit between phases). Single-phase or
 trivial plans skip this — do not add noise. A `mode: scoped` plan is one phase by
 construction, so it never reaches this step.
 
 1. Detect whether `plan-exec` is installed: check `${CLAUDE_PLUGIN_ROOT}/skills/plan-exec/`
    and any installed plugins.
-2. If present → offer: "Execute this plan phase-by-phase with review/commit/handoff
+2. If present → offer: "Execute this plan phase-by-phase with review/commit
    via `plan-exec`?"
 3. If absent → one-line mention only: a `plan-exec` skill exists for running
    multi-phase plans, if they want to install it.

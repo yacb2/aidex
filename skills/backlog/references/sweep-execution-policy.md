@@ -156,9 +156,8 @@ surfaced as a question.
 Owned by
 [`checkpoint-conventions.md`](../../conventions/references/checkpoint-conventions.md);
 nothing restated here (guarded by `test_checkpoint_lockstep.sh`). Cadence: every ~5 items
-or at any cluster boundary. The sweep's handoff seed additionally carries the work-list
-path, the item just closed, what ran with which exit codes, and what is ungated; a
-deferral goes in the report as well as the seed.
+or at any cluster boundary. The work-list's `## Checkpoints` carries the item just closed,
+what ran with which exit codes, and what is ungated; a deferral goes in the report as well.
 
 ## Stage 5 — Boundary gate, once
 

@@ -20,7 +20,7 @@
 # re-open is the reader's, and it goes through. If no it is the same turn opening the
 # same file twice, which is the reported defect.
 #
-# That is deliberately the same line context-depth-nudge.sh's header draws about why it
+# That is deliberately the same line the retired context-depth-nudge.sh's header drew about why it
 # survived and the durability judge did not: counting is a thing that cannot misfire.
 #
 # WHAT THE PER-TURN RULE DOES NOT DO. It does not judge whether the page is finished,

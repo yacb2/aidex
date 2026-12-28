@@ -105,7 +105,7 @@ kickoff (an `OPEN WORK-LISTS` header resolved first, `sweep-eligible.py`, `detec
 proof rows → `close-item --sweep`, which refuses without them; the **checkpoint every
 ~5 items or at any cluster boundary is
 [`checkpoint-conventions.md`](../conventions/references/checkpoint-conventions.md)**,
-not restated here — its handoff seed additionally carries the work-list path, the item
+not restated here — the work-list's `## Checkpoints` additionally carries the item
 just closed, what ran with which exit codes, and what is ungated; `sweep-gate.sh --worklist <the work-list path>` once at
 the boundary; `sweep-report.sh`, the Route S page (opened before `worklist-close.sh` when it asks
 anything, after it when it asks nothing) at close-out, branch left ready,

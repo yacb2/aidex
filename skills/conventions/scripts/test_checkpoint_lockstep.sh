@@ -38,7 +38,19 @@ case "$CANON_FLAT" in *"Exit 3"*|*"exit 3"*) ;; *) err "canon does not state the
 case "$CANON_FLAT" in *"review: <verdict>"*"anchor=<anchor>"*) ;; *) err "canon does not carry the anchored Execution-log line (review: <verdict> · <n> findings · scope=<scope> anchor=<anchor>)" ;; esac
 case "$CANON_FLAT" in *"merge base"*|*"merge-base"*) ;; *) err "canon does not say the scope is resolved from the merge base when the unit spans commits" ;; esac
 case "$CANON_FLAT" in *"--origin"*) ;; *) err "canon does not name register-item.sh --origin for emergent work" ;; esac
-case "$CANON_FLAT" in *"never a question"*|*"never asked"*|*"do not ask"*) ;; *) err "canon does not make the handoff a mandated step rather than a question" ;; esac
+case "$CANON_FLAT" in *"never hands off to a new session because of context depth"*) ;; *) err "canon does not say that depth never ends the session" ;; esac
+case "$CANON_FLAT" in *"VERIFIED"*"ASSUMED"*) ;; *) err "canon does not make the resume state say what was VERIFIED and what is ASSUMED" ;; esac
+case "$CANON_FLAT" in *"path in the conversation at every checkpoint"*) ;; *) err "canon does not make the run name its record's path, so a compaction can lose it" ;; esac
+# No text a run follows may order a handoff again (retired 2026-12-28).
+ORDERS='auto-handoff|review[^a-z]+commit[^a-z]+(and )?hand-?off|commit[^a-z]+defer[^a-z]+handoff|authoring, handoff|hand off the session|should i hand off|hand off at the next|handoff seed|write it and hand off'
+for f in "$CANON" "$EXEC" "$SWEEP" "$SKILLS/plan/SKILL.md" "$SKILLS/conventions/SKILL.md" "$SKILLS/../README.md" \
+  "$SKILLS/conventions/references/autonomy-conventions.md" "$SKILLS/conventions/references/workflow-core.md" \
+  "$SKILLS/backlog/references/sweep-execution-policy.md" "$SKILLS/plan-exec/references/06-restricted-tier-agent-definition.md" \
+  "$SKILLS"/*/assets/workflows/*.workflow.js; do
+  [ -f "$f" ] || { err "missing file: $f"; continue; }
+  hit="$(flat "$f" | grep -oiE "$ORDERS" | sed -n 1p)"
+  [ -z "$hit" ] || err "$f orders a handoff: '$hit'"
+done
 # BL-314: findings are addressed by remedy — the three rules must be present as text
 case "$CANON_FLAT" in *"by their remedy"*) ;; *) err "canon does not classify findings by remedy (BL-314)" ;; esac
 case "$CANON_FLAT" in *"never deferred"*) ;; *) err "canon does not exempt confirmed security/data-loss defects from remedy-class deferral (BL-314)" ;; esac
