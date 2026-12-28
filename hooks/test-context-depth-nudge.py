@@ -251,6 +251,18 @@ for label, cfg_value, where in [("set", os.path.join(TMP, "cfg"), os.path.join(T
         check(f"CLAUDE_CONFIG_DIR {label}: nothing written under $HOME/.claude",
               not os.path.exists(os.path.join(h, ".claude")))
 
+print("\n=== 10. AIDEX_DEPTH_NUDGE=off silences one session, and only that exact value ===")
+for value, silent in [("off", True), ("OFF", False), ("off ", False), ("", False), ("on", False), ("0", False)]:
+    sid = "TEST-switch-" + (value.replace(" ", "_") or "empty")
+    clean(sid)
+    out, err, rc = run({"transcript_path": transcript("switch", 420_000), "session_id": sid,
+                        "prompt": "x"}, env=dict(ENV, AIDEX_DEPTH_NUDGE=value))
+    check(f"AIDEX_DEPTH_NUDGE={value!r} is {'silent' if silent else 'heard'}",
+          rc == 0 and not err and (out == "" if silent else "the deepest band" in out), (rc, out, err))
+    # Silent means nothing announced: a marker would mute the band if the switch came off.
+    check(f"AIDEX_DEPTH_NUDGE={value!r}: band marker {'absent' if silent else 'written'}",
+          os.path.exists(os.path.join(STATE, "ctx-band-" + sid)) != silent)
+
 shutil.rmtree(TMP, ignore_errors=True)
 
 print("\n" + ("ALL PASS" if not fails else f"{len(fails)} FAILURES: {fails}"))

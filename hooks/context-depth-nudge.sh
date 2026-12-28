@@ -44,6 +44,9 @@
 
 INPUT=$(cat)
 
+# A session that compacts instead of handing off turns this notice off in its launch settings.
+[ "${AIDEX_DEPTH_NUDGE:-}" = off ] && exit 0
+
 command -v jq >/dev/null 2>&1 || exit 0
 
 TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)

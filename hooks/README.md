@@ -37,6 +37,11 @@ Surfaces how deep the session's context has grown, once per band, as one line of
 already announced. Never blocks; any failure (no jq, missing/malformed transcript,
 malformed payload) exits 0 with no output.
 
+**Turn it off for one session** with `AIDEX_DEPTH_NUDGE=off` in the `env` of the settings file
+that session starts with (`claude --settings <file>`): for sessions that let Claude Code
+compact them instead of handing off. Any other value leaves it on. A `claude` process started
+from inside that session inherits the switch, unless its own environment overrides it.
+
 **Where the numbers come from (2026-11-12 decision).** The owner raised the bands from
 200k / 250k / 300k to 300k / 350k / 400k. Evidence
 (`.context/research/2026-11-12-depth-nudge-bands-raise.md`, from the claude-session-handoff
@@ -92,7 +97,7 @@ reads as 40% and colours green under a percentage scheme.
 > `transcript_path` with the same `max`-over-iterations rule this hook uses, and
 > fall back to `context_window` only when no transcript is available.
 
-**Tests:** `python3 test-context-depth-nudge.py` — 67 checks, self-contained
+**Tests:** `python3 test-context-depth-nudge.py` — 87 checks, self-contained
 (synthetic transcripts, no dependency on real ones). Covers exact band boundaries,
 the max-over-iterations rule, post-compaction depth drops, once-per-band gating
 with escalation, six fail-open paths, and the non-blocking output shape.
