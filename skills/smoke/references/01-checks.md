@@ -79,8 +79,9 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | L2 | M | **Every** column filter one by one, dates included, with a value taken from the rows; then clear | a filter that breaks the list or filters another column |
 | L3 | M | Order, second page, search, page size; then what the list **remembers**: with a filter on, and again after clearing it, leave and come back by each road (a record, the menu, another view of the same list, a reload) | the filter that returns, the order across pages |
 | L4 | M | One figure followed across list, record, summary, report and export; **every** figure column, with a record in each state it can be in (out, lost, retired, cancelled) | 4 on one screen, 6 on another |
-| L5 | M | Totals added by hand from the rows, to the cent, for one real case | a wrong sum |
+| L5 | M | Totals added by hand from the rows, to the cent, for one real case and one with something missing (no price, no schedule, old records), **before and after editing one row** | a wrong sum, a total that only counts what was edited |
 | L6 | F | Generated data against an outside source (holidays, rates, legal rules) | a calendar that is wrong everywhere the same way |
+| L7 | M | Whatever has a start and an end, across an edge of time: midnight, month, year, clock change, with each part of it **open and already closed** at the edge; read both sides | hours or money on the wrong day, counted twice or lost |
 
 ## Roles
 

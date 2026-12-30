@@ -57,7 +57,7 @@ c() {
 }
 now="$(python3 "$WT" stamp --repo "$D/r")"
 Q=(C1 C2 C3 C4 L1 P1 P3 S1 S2 S3)
-M=("${Q[@]}" C5 C6 C7 C8 C9 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 L2 L3 L4 L5 P2 P4 P5 S4 S5 S6 G1)
+M=("${Q[@]}" C5 C6 C7 C8 C9 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 L2 L3 L4 L5 L7 P2 P4 P5 S4 S5 S6 G1)
 c "quick covered may start" 0 "ready" start quick "" "${Q[@]}"
 c "quick rows do not start a module" 1 "R8" start module "" "${Q[@]}"
 c "module covered may start" 0 "ready" start module "" "${M[@]}"
