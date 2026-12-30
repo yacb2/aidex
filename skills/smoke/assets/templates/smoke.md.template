@@ -33,3 +33,10 @@ Facts of this project for `/aidex:smoke`. Ports, test commands and personas live
 ## Fragile
 
 - 
+
+## After a release
+
+not set up
+
+<!-- Address, account that only reads, command that reads its password (never the password), address of the
+sign-in request, screens to open, and the reads that write and must not be opened. -->

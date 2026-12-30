@@ -12,16 +12,18 @@ export async function start(dir, options = {}) {
   try { lib = require("@playwright/test"); } catch { lib = require("playwright"); }
   const browser = await lib.chromium.launch(options);
   browser.phone = lib.devices["Pixel 7"];
+  browser.desk = lib.devices["Desktop Chrome"];
   return browser;
 }
 
-/** A person: own context, signed in by `signIn(page)`, recording from the first moment. */
-export async function open(browser, { origin, signIn, phone = false, dark = false, notice = "[data-sonner-toast],[role=status],[role=alert]", context = {} }) {
+/** A person: own context, signed in by `signIn(page)`, recording from the first moment. `guard(ctx)` and `clean(text)` are for look.mjs. */
+export async function open(browser, { origin, signIn, phone = false, dark = false, notice = "[data-sonner-toast],[role=status],[role=alert]", context = {}, guard, clean = (text) => text }) {
   const size = phone ? { ...browser.phone, viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } };
   const ctx = await browser.newContext({ baseURL: origin, colorScheme: dark ? "dark" : "light", ...size, ...context });
+  if (guard) await guard(ctx);
   const page = await ctx.newPage();
   page.seen = []; page.writes = []; page.errs = [];
-  await page.exposeFunction("__smokeSeen", (t) => { page.seen.push(t); });
+  await page.exposeFunction("__smokeSeen", (t) => { page.seen.push(clean(t)); });
   // Notices go before anybody reads them: keep each text once per element.
   await page.addInitScript((sel) => {
     const done = new WeakMap();
@@ -30,10 +32,10 @@ export async function open(browser, { origin, signIn, phone = false, dark = fals
       if (t && done.get(e) !== t) { done.set(e, t); window.__smokeSeen(t); }
     }), 100);
   }, notice);
-  page.on("console", (m) => { if (m.type() === "error") page.errs.push("console " + m.text().slice(0, 300)); });
-  page.on("pageerror", (e) => page.errs.push("pageerror " + String(e).slice(0, 300)));
+  page.on("console", (m) => { if (m.type() === "error") page.errs.push("console " + clean(m.text()).slice(0, 300)); });
+  page.on("pageerror", (e) => page.errs.push("pageerror " + clean(String(e)).slice(0, 300)));
   page.on("response", (r) => { if (r.status() >= 400) page.errs.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
-  page.on("request", (r) => { if (!READS.includes(r.method())) page.writes.push(written(r)); });
+  page.on("request", (r) => { if (!READS.includes(r.method())) page.writes.push(guard ? { method: r.method(), path: new URL(r.url()).pathname } : written(r)); });
   if (signIn) await signIn(page);
   return page;
 }
@@ -64,6 +66,7 @@ export const clicks = (page, button, n = 3) => button.evaluate((e, k) => { for (
 
 /** The server receives the first write to `glob` and the screen never hears back. Later ones go through. */
 export async function loseAnswer(page, glob) {
+  localOnly(page);
   let lost = false;
   await page.route(glob, async (route) => {
     if (lost || READS.includes(route.request().method())) return route.fallback();
@@ -82,11 +85,18 @@ export const failWith = (page, glob, status = 500) =>
   page.route(glob, (route) => route.fulfill({ status, contentType: "application/json", body: "{}" }));
 
 /** The same request n times at once with this person's session, past the screen: [{ status, body }]. */
-export const atOnce = (page, n, { method = "POST", url, data, headers = {} }) =>
-  Promise.all(Array.from({ length: n }, async () => {
+export async function atOnce(page, n, { method = "POST", url, data, headers = {} }) {
+  localOnly(page);
+  return Promise.all(Array.from({ length: n }, async () => {
     const r = await page.context().request.fetch(url, { method, data, headers });
     return { status: r.status(), body: await r.json().catch(() => null) };
   }));
+}
+
+/** These two send past the routes of the browser, so a page of look.mjs refuses them. */
+function localOnly(page) {
+  if (page.context().lookOnly) throw new Error("this page can only look: nothing is sent past the browser");
+}
 
 /** Open a record, press save untouched, return what would be written. Nothing reaches the server. */
 export async function untouched(page, url, ready, button, wait = 10000) {

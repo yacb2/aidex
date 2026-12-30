@@ -75,9 +75,13 @@ For **full**, read `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/05-full-level.
 the order by real use and risk, comparing two apps, and the closing pass that has to fit
 before the end time.
 
+**After a release**, a five-minute look at production, with an account that only reads and a browser that
+cuts the writes of the page: read `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/07-after-a-release.md`. It is a step
+of its own, never part of a level.
+
 ## Rules
 
-- **Local copy and played services, never production.** Mail, AI, storage and payments that leave
+- **Local copy and played services.** Production is only looked at, after a release, as said above. Mail, AI, storage and payments that leave
   the machine are played. Writing in production, even with a test user, is never part of a smoke.
 - **"Pass" needs evidence that somebody can open**: the request and its status, the value read
   again after a reload, a screenshot path, a script's output line. "It looks right" is `not-tested`.

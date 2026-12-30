@@ -13,7 +13,9 @@ minutes. One screen long. Facts, no rules, and nothing that `testing.md` already
    it". When a usage log of the server is already on the machine, rank by it; otherwise by the menu.
 4. A blank is written `unknown`, and the walk goes on with what there is. Ask only when nobody can sign
    in without the answer.
-5. Never a password, a key or a real person's data: name the seed or the variable that holds it.
+5. **After a release** stays `not set up` until the user has made the account of
+   `07-after-a-release.md`; say it in the report, once.
+6. Never a password, a key or a real person's data: name the seed or the variable that holds it.
 
 When the project does not commit `.context/`, the file stays local; say it once.
 
