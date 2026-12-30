@@ -47,7 +47,7 @@ not from what is visible: actions behind a right click or a role are the ones no
 | C3 | Q | Wrong data: empty, too long, impossible date (31/02), end before start, zero, negative, comma and point, repeated name or number | a wrong value accepted, a valid one refused, a refusal that does not say why |
 | C4 | Q | Every notice and question is read: it names the record, in the user's language, and is true | "undefined", internal numbers, English, a success that did not happen |
 | C5 | M | Delete: cancel first, then accept, then look for it; delete something **in use**; create again with the same name | orphans, a refusal without reason, a deleted name that stays taken |
-| C6 | M | Open each kind of record and save **without touching anything**, reading what is sent | a form that changes data by itself |
+| C6 | M | Open each kind of record and save **without touching anything**, reading what is sent. One row per kind, on a record with every optional field and line field filled (unit, note, discount) | a form that changes data by itself |
 | C7 | M | Leave with changes, Back, cancel, "save and continue", create from inside another form | typed work lost, the wrong button's rules |
 | C8 | M | Each action by each way in: button, row menu, right click, bulk, keyboard, direct address | the way in that nobody wired |
 | C9 | M | Files: upload, preview in a real browser, download, open the result; a wrong type and a big one | a viewer that is blank, an export that is not the screen |
