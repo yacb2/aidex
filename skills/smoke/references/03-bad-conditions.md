@@ -38,6 +38,7 @@ const p = await open(browser, { origin, signIn });   // signIn: async (page) => 
 | R10 server error | `await failWith(p, "**/invoices/**", 500)` and open the list: it must say there was an error |
 | R11 session gone | `await p.context().clearCookies()` with the form filled, save, sign in, look for what was typed |
 | S5 slow load | `await slow(p, "**/api/**", 3000)` before opening; press save at once |
+| C2 by hand | `await field.click(); await p.keyboard.type("17:30")` on a filled field, once per kind of field (text, time, date, amount): `fill()` empties it first and hides the fault |
 | C6 untouched | `await untouched(p, url, ready, button)` returns what would be sent and sends nothing; compare it with the record |
 | P3, P4 reading | as the limited person, request each address of the area and look in the **answers** for names of others |
 | S2 phone | `await offSide(p)` after `open(browser, { ..., phone: true })` lists what sticks out |

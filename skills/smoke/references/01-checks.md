@@ -43,7 +43,7 @@ not from what is visible: actions behind a right click or a role are the ones no
 | # | Level | Check | What it catches |
 |---|---|---|---|
 | C1 | Q | Create with only the required fields, then with every field; reload and compare **every** field with what was typed | a value dropped or changed in silence, an amount misread (12,50 saved as 13) |
-| C2 | Q | Edit one field, save, reload, read it again, **in each section that saves by itself**; then **clear** an optional field, save, reload | "Updated" on screen and nothing saved; a cleared value that comes back |
+| C2 | Q | Edit one field that is already filled, with a click and the keyboard as a person does, save, reload, read it again, **in each section that saves by itself**; then **clear** an optional field, save, reload | "Updated" on screen and nothing saved; a cleared value that comes back; new text added to the old one |
 | C3 | Q | Wrong data: empty, too long, impossible date (31/02), end before start, zero, negative, comma and point, repeated name or number | a wrong value accepted, a valid one refused, a refusal that does not say why |
 | C4 | Q | Every notice and question is read: it names the record, in the user's language, and is true | "undefined", internal numbers, English, a success that did not happen |
 | C5 | M | Delete: cancel first, then accept, then look for it; delete something **in use**; create again with the same name | orphans, a refusal without reason, a deleted name that stays taken |
