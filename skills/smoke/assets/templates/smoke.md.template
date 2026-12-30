@@ -18,6 +18,7 @@ Facts of this project for `/aidex:smoke`. Ports, test commands and personas live
 | Address | |
 | Data copy, and how to reset it | |
 | Which build is served | |
+| Move the clock of the server to a date, and back (no way: `none`) | |
 | Played (mail, AI, storage, payments) and how to see it | |
 
 ## Accounts by role

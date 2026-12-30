@@ -81,7 +81,13 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | L4 | M | One figure followed across list, record, summary, report and export; **every** figure column, with a record in each state it can be in (out, lost, retired, cancelled) | 4 on one screen, 6 on another |
 | L5 | M | Totals added by hand from the rows, to the cent, for one real case and one with something missing (no price, no schedule, old records), **before and after editing one row** | a wrong sum, a total that only counts what was edited |
 | L6 | F | Generated data against an outside source (holidays, rates, legal rules) | a calendar that is wrong everywhere the same way |
-| L7 | M | Whatever has a start and an end, across an edge of time: midnight, month, year, clock change, with each part of it **open and already closed** at the edge; read both sides | hours or money on the wrong day, counted twice or lost |
+| L7 | M | Whatever has a start and an end, across an edge of time: midnight, month, year, clock change, with each part of it **open and already closed** at the edge; read both sides. Name the two dates below that matter most here and stand on them | hours or money on the wrong day, counted twice or lost |
+
+**Dates to stand on (L7):** last and first day of a month, a week over two months, 31 December and 1 January,
+a quarter end, 29 February, the change of the clock. Data dated there is not enough when a page or a rule reads
+"today": move the clock of the server **and** of the browser to the same instant, as the project file says, and
+check first what day each one gives. One clock alone makes false faults. No way to move both: the row is
+`not-tested`, never `pass`.
 
 ## Roles
 
