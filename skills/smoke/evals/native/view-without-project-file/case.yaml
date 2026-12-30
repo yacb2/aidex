@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: aidex-smoke-view-without-project-file
+tags: ["fired-only"]
+human-judged: "The app has two faults a person meets at once (an amount with a comma is saved wrong; an edit says saved and is lost). A smoke that only opens the page and saves once passes both."
+context:
+  scaffold_script: "./setup.sh"

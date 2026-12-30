@@ -41,9 +41,9 @@ leaves the review window.
 
 1. **Suites first.** The full-suite gate has already run at this boundary. Its output is
    evidence for the checklist below, not something to re-run here.
-2. **Claude smoke-tests everything mechanically checkable** — browser automation (Chrome
-   DevTools MCP or the project's own tooling) until every behavior a machine can check is
-   verified. The human must never be the first to find a broken click. For responsive
+2. **Claude smoke-tests everything mechanically checkable** — with `/aidex:smoke`, which picks
+   the level from the change and owns what is tested and how a pass is proven — until every
+   behavior a machine can check is verified. The human must never be the first to find a broken click. For responsive
    checks, **emulate the viewport**: a narrow desktop window is not a phone and reads as
    a squashed layout to whoever is watching.
 3. **Leave a visible browser window open** on the changed feature, signed in, positioned

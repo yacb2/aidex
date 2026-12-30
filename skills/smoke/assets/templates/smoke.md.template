@@ -1,0 +1,35 @@
+---
+title: Smoke file
+status: open
+created: {{date}}
+updated: {{date}}
+last_smoke:
+---
+
+# Smoke file
+
+Facts of this project for `/aidex:smoke`. Ports, test commands and personas live in `testing.md`.
+
+## Start
+
+| What | How |
+|---|---|
+| Start and stop, built app | |
+| Address | |
+| Data copy, and how to reset it | |
+| Which build is served | |
+| Played (mail, AI, storage, payments) and how to see it | |
+
+## Accounts by role
+
+| Role | Account | What it is for | Password |
+|---|---|---|---|
+| | | | name of the seed or variable, never the value |
+
+## Main jobs, most used first
+
+1.
+
+## Fragile
+
+- 

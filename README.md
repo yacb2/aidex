@@ -86,6 +86,7 @@ aidex/                                   <-- the plugin, as Claude Code loads it
 │   ├── review/
 │   ├── coverage/
 │   ├── testing/
+│   ├── smoke/
 │   ├── ui-contract/
 │   └── delegation-detail/
 ├── hooks/
@@ -98,7 +99,7 @@ project/.claude/skills/                  <-- your own project-specific skills (r
 
 | Scope | Location | Loaded in | Use for |
 |-------|----------|-----------|---------|
-| **Plugin** | `aidex` (installed via `/plugin`) | All projects | The 20 suite skills + the 6 hooks |
+| **Plugin** | `aidex` (installed via `/plugin`) | All projects | The 21 suite skills + the 6 hooks |
 | **Local** | `project/.claude/skills/` | That project only | Project-specific skills of your own |
 | **Per-project silencing** | `project/.claude/settings.local.json` `enabledPlugins` | That project only | Skills **provided by a plugin are exempt from `skillOverrides`**, at any key format — so aidex's skills cannot be silenced one by one. The only lever is `enabledPlugins: {"aidex@aidex": false}`, all-or-nothing for the whole plugin. `skillOverrides` (`name-only`, `user-invocable-only`, `off`) still applies to skills of your own. |
 
@@ -145,7 +146,7 @@ plugin cannot ship always-on rules, and each one's canon now lives in the `conve
 skill's `references/`, cited by the skills that need it (see
 [`docs/retired/`](docs/retired/README.md)).
 
-### 21 skills
+### 22 skills
 
 | Skill | Type | What it does |
 |-------|------|-------------|
@@ -167,6 +168,7 @@ skill's `references/`, cited by the skills that need it (see
 | **`worktree`** | User-invoked + context-triggered | Creates and destroys fully isolated worktrees — one git worktree per participant repo, its own port slot, its own compose stack. The mechanism ships as `worktree.sh`; a project supplies only parameters in `.context/worktrees/config.env`. **One path, not tiers:** a worktree is born with its full stack always (`--no-infra` is the explicit code-only opt-out), because full isolation now costs ~25s to create and ~3s to tear down. `down` verifies nothing is left attributable to the slug, reports host processes it will not kill, and with `--delete-branch` removes the branch `new` created — via `git branch -d`, which refuses an unmerged branch, unless its tip is the head of a merged PR (squash merges). |
 | **`coverage`** | Model-invocable | The stack-agnostic testing canon: which layer a behaviour belongs in, which tests to run for a change (the full suite is a boundary gate, never a per-phase one), when to extract a fixture, and the per-project `.context/profiles/testing.md` that names the stack pack (Django, Vue, Playwright, Payload, Svelte) carrying the concrete test shapes and the `test-e2e.sh` generator. Deliberately does **not** run audits or touch `module-map.json` / `coverage-matrix.json` — that split belongs to `audit`'s `test-coverage` playbook. |
 | **`testing`** | Model-invocable, preloaded into code-writing agents | The write-time core, stated once: the four questions answered before a test is added (behaviour protected, the regression that turns it red, why no existing test already owns it, no test-only seam), the layer from `coverage`'s model, the shape from the stack pack the profile names, the single test to run, and one regression per bug at the owning layer. Links the patterns of a test that earns nothing. `coverage` and `bugfix` point here instead of restating it. |
+| **`smoke`** | User-invoked + context-triggered | Tests a running app by using it, at one of three levels chosen from the change: quick (a view, minutes), module (every form, action, filter, role and state of an area) and full (complete jobs before a release, or a night). Writes the table of checks before the first click, reads the code for suspicions, always tries wrong data, a second person, a lost answer and a limited role, and closes only when each pass has evidence on the final code and what was not tested is listed. Facts of the project live in `.context/profiles/smoke.md`, created the first time. Local copies and played services only, never production. |
 | **`artifact`** | User-invoked + context-triggered | Renders `.context/` boards as self-contained interactive HTML (backlog board, plan progress, audit inventory, coverage matrix) via deterministic scripts — ~0 recurring tokens; markdown stays canon, HTML is a regenerable sibling render. Never publishes unprompted; opens locally via `file://`, and can be published as a Claude Code Artifact only on explicit request. |
 | **`ui-contract`** | User-invoked + context-triggered | Fixes what a screen must look like *before* it is built and what proves it afterwards. Three levels sized to the change (adjustment · new screen on an existing pattern · new visual direction), a state matrix fixed per page pattern (list 6 states, form 5, modal/panel 3 — a cell may read not-applicable with a reason, never blank), and the UI-contract section a plan carries. The medium is a state gallery rendered by the project's **real** components against fixtures, not a drawn mockup. Routes to two agents: `gallery-builder` (opus — a gallery is code no gate checks) and `verify-ui` (sonnet — runs the gate, reports paths). "Verified" is three things or it is not a claim: the review surface's path (a consultation page carrying the gallery as gallery rows), the gate's closing line from a run with no snapshot update, and a reviewer pass on the harness predicates themselves. |
 | **`delegation-detail`** | Model-invocable | How to brief, size, launch and gate delegates: the brief shape with its two named sections (files to read first, what you deliberately left alone), when delegating pays, the ~80-turn unit cap, fan-out and parallel-launch rules, delegate liveness, and the review and browser gates before a commit. Names the plugin's routed agents as `aidex:<name>`. |

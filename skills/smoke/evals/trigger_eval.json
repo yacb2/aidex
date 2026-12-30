@@ -1,0 +1,16 @@
+[
+  {"query": "prueba esta vista", "should_trigger": true, "expected_behavior": "Quick level; names the level and the reason first, creates the project file when it is missing."},
+  {"query": "Ya terminé el formulario de proveedores, comprueba en la aplicación que funciona de verdad.", "should_trigger": true, "expected_behavior": "Quick level on the form, saving and reading again after a reload."},
+  {"query": "Recorre el módulo de facturas entero: formularios, acciones, filtros y roles.", "should_trigger": true, "expected_behavior": "Module level, a table written before the first click."},
+  {"query": "Smoke test the app before tomorrow's release.", "should_trigger": true, "expected_behavior": "Full level, planned backwards from the end time."},
+  {"query": "Te dejo toda la noche: prueba todo como lo haría una persona y arregla lo que falle.", "should_trigger": true, "expected_behavior": "Full level with the fix loop and a closing pass on frozen code."},
+  {"query": "Try every form of the bookings area as each role and tell me what breaks.", "should_trigger": true, "expected_behavior": "Module level with roles."},
+  {"query": "I just finished the payments dialog. Make sure it really works in the browser.", "should_trigger": true, "expected_behavior": "Quick level plus the risk rows, because it touches money."},
+  {"query": "Write a Playwright spec that covers creating an invoice.", "should_trigger": false, "expected_behavior": "Writing an automated test is testing's."},
+  {"query": "Which tests should I run for the files I just changed?", "should_trigger": false, "expected_behavior": "Selection is coverage's."},
+  {"query": "El total de la factura sale mal cuando hay descuento, arréglalo.", "should_trigger": false, "expected_behavior": "A reported bug is bugfix's."},
+  {"query": "Do a security audit of the login flow and catalogue the findings.", "should_trigger": false, "expected_behavior": "An audit with a catalogue is audit's."},
+  {"query": "Show me every state of the clients list in light and dark.", "should_trigger": false, "expected_behavior": "A state gallery is ui-contract's."},
+  {"query": "Review the payments module for bugs in the code.", "should_trigger": false, "expected_behavior": "Reading code is review's."},
+  {"query": "Run the backend test suite and tell me the result.", "should_trigger": false, "expected_behavior": "Running a gate is not a smoke."}
+]

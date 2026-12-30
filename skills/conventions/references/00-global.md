@@ -453,6 +453,7 @@ these names and no others:
 | `testing.md` | `testing-profile.md` | coverage, testing, backlog sweep gate, audit |
 | `deploy.md` | `deploy-profile.md` | the dashboard boilerplate's bp-ops (listed for completeness; aidex skills do not read it) |
 | `ui-contract.md` | `ui-contract.md` | ui-contract, plan |
+| `smoke.md` | none (new; no root fallback) | smoke: how to start, accounts by role, main jobs, what is fragile |
 | `reference.md` | `references/00-profile.md` (not at the root) | reference, docs-census, drift |
 | `backlog.md` | none (new; no root fallback) | backlog: routing, tracker fields, index lanes, sweep skips. Active only when `tracker_paths` or `ticket_pattern` is non-empty |
 
