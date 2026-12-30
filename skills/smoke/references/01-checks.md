@@ -76,7 +76,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 |---|---|---|---|
 | P1 | Q | The change as the role that uses it, not only as administrator | a 403 the author never sees |
 | P2 | M | Every address of the area as each role: where it ends, which buttons it has | open addresses, redirect loops |
-| P3 | M | What each limited role **can read**, in the answers of the server and not only on screen | names or mail of others in a response |
+| P3 | Q | What the most limited role that opens the screen **can read**, in the server's answer: which **rows** (whose are they? count them against what that person should see) and which fields. At module, every role | another company's records in a list that looks normal, mail of others in a response |
 | P4 | M | Two companies or workspaces, a person in both, a person in one: read and write across | data crossing between customers |
 | P5 | M | Change a person's roles, save, reload, sign in as them; a new person signs in and **sees data** | access that says removed and is not |
 | P6 | F | Sign in through the real form, with a password the browser fills, and with several companies | sign-in that only works in tests |

@@ -35,7 +35,9 @@ checks file for that action.** Say so in the first line.
    `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/04-project-file.md` and create it from what the
    repo answers, then go on; never stop to ask for what can be looked up.
 2. **Read the code of what is tested before opening it**: every action the screen offers, what
-   each form sends, what the server checks, who may do it. Note each suspicion as a row. In the
+   each form sends, what the server checks, who may do it, and **whose records
+   each list starts from**. Compare it with its sibling (the same list, form or action of a similar
+   record): what one has and the other lacks is a suspicion. Note each suspicion as a row. In the
    record behind this skill, reading found as many serious faults as all the walking together,
    and it told the walks where to look.
 3. **Write the table before the first click.** Read
