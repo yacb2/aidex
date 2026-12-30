@@ -90,6 +90,25 @@ yaml_escape() {
     | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+# The ids this clone may mint, as "<low> <high>" (BL-1063). `git config aidex.backlogIdRange
+# 5000-9999` keeps two computers that share a backlog through git apart: git never tracks
+# that setting, and every worktree of the clone reads it. Unset (exit 1), or no git at all
+# (127): the whole 3-to-5 digit window. _ids.py id_range is the Python twin.
+backlog_id_range() {
+  local raw rc=0 lo hi
+  raw="$(git -C "$1" config --get aidex.backlogIdRange)" || rc=$?
+  case $rc in
+    0) ;;
+    1|127) echo "1 99999"; return 0 ;;
+    *) die "cannot read aidex.backlogIdRange from the git config of $1" ;;
+  esac
+  if [[ "$raw" =~ ^([0-9]{1,5})-([0-9]{1,5})$ ]]; then
+    lo=$((10#${BASH_REMATCH[1]})); hi=$((10#${BASH_REMATCH[2]}))
+    if (( lo >= 1 && lo <= hi )); then echo "$lo $hi"; return 0; fi
+  fi
+  die "aidex.backlogIdRange is '$raw', expected <low>-<high> within 1-99999, like 5000-9999"
+}
+
 # The raw `id:` value of a file's front-matter, or empty. Quotes are NOT stripped here: that
 # policy is an owner question (backlog-s31); register-item.sh read_entry_id is a different reader.
 read_id() { awk '/^---[[:space:]]*$/{c++; if(c==2)exit} c==1 && $1=="id:"{print $2; exit}' "$1"; }

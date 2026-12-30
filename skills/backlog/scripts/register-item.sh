@@ -143,7 +143,8 @@ scan_backlog_ids() {
     { v = $2; gsub(/[^0-9]/, "", v); if (v != "") { sub(/^0+/, "", v); if (v == "") v = "0"; print v "\t" $1 } }'
 }
 
-# Compute the next sequential backlog id (BL-NNN) — one above the highest assigned.
+# Compute the next sequential backlog id (BL-NNN) — one above the highest assigned
+# inside this clone's range (backlog_id_range; the whole window when none is set).
 # Only ids already in the sequence's own shape count toward the max: a hand-authored
 # `BL-20260610` would otherwise push the sequence into the millions, and every id
 # minted after it would be nonconforming too. Legacy ids sit in a different
@@ -155,19 +156,23 @@ scan_backlog_ids() {
 # the runway to BL-99999 while still skipping a date-shaped legacy id (BL-20260610, eight
 # digits), which is the case this filter exists for. Found 2026-08-10 by review.
 next_backlog_id() {
-  local dir="$1" max=0 rawid n
+  local dir="$1" range lo hi max rawid n
+  range="$(backlog_id_range "$dir")" || exit 2
+  read -r lo hi <<<"$range"
+  max=$((lo-1))
   while IFS=$'\t' read -r rawid _; do
     [[ "$rawid" =~ ^BL-([0-9]{3,5})$ ]] || continue
     n="$((10#${BASH_REMATCH[1]}))"
-    (( n > max )) && max=$n
+    (( n > max && n <= hi )) && max=$n
   done < <(scan_backlog_raw_ids "$dir")
   # Claims count too, or the whole claim mechanism is decorative: an id taken by a
   # session still writing its entry is exactly the state this must not re-mint.
   while IFS= read -r rawid; do
     [[ "$rawid" =~ ^BL-([0-9]{3,5})$ ]] || continue
     n="$((10#${BASH_REMATCH[1]}))"
-    (( n > max )) && max=$n
+    (( n > max && n <= hi )) && max=$n
   done < <(scan_claimed_ids "$dir")
+  (( max < hi )) || die "the backlog id range $lo-$hi is full (git config aidex.backlogIdRange)"
   printf 'BL-%03d' $((max+1))
 }
 
@@ -238,7 +243,7 @@ claim_backlog_id() {
   local dir="$1" claims id attempt=0
   claims="$(backlog_claims_dir "$dir")"
   while (( attempt < 100 )); do
-    id="$(next_backlog_id "$dir")"
+    id="$(next_backlog_id "$dir")" || exit 2
     mkdir -p "$claims"
     # Self-ignoring: 13 of 17 projects TRACK `.context/`, and without this every
     # registration would add an empty marker to their diff. The ledger is machine-local

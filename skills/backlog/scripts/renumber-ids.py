@@ -9,8 +9,8 @@ Two cases, one pass:
 
 `_archive/` and `_deferred/` items keep whatever id they carry. That is the point:
 their codes are the ones cited from closed work, and leaving them alone keeps those
-citations valid. New ids are allocated above the highest conforming id anywhere in
-the project, so they can never collide with one.
+citations valid. New ids are allocated above the highest conforming id in this
+clone's range (the whole project when none is set), so they can never collide with one.
 
 This exists because migrate-ids.sh cannot do it. That script skips any file that
 already has an id, and it feeds every id's digits into its max — so one legacy
@@ -33,7 +33,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from _ids import CONFORMING, find_root, scan_targets
+from _ids import CONFORMING, find_root, id_range, scan_targets
 
 ID_FIELD = re.compile(r'^(\s*id:\s*)"?([^"\s]+)"?\s*$', re.M)
 TITLE_LINE = re.compile(r"^title:.*$", re.M)
@@ -62,8 +62,9 @@ def main():
     print(f"project: {root}")
     print(f"mode:    {'APPLY' if args.apply else 'dry-run'}\n")
 
-    # highest conforming id anywhere — new ids go above it so none can collide
-    high = 0
+    # highest conforming id in this clone's range — new ids go above it so none can collide
+    low, top = id_range(bl)
+    high = low - 1
     for sub in (".", "_archive", "_deferred"):
         d = bl / sub
         if not d.is_dir():
@@ -72,7 +73,7 @@ def main():
             if f.name == "00-index.md":
                 continue
             i = front_matter_id(f.read_text(errors="replace"))
-            if i and CONFORMING.match(i):
+            if i and CONFORMING.match(i) and int(i[3:]) <= top:
                 high = max(high, int(i[3:]))
 
     items = [f for f in sorted(bl.glob("*.md")) if f.name != "00-index.md"]
@@ -85,6 +86,8 @@ def main():
         if not TITLE_LINE.search(txt):
             print(f"  skip  {f.name}\n        no title: line in front-matter")
             continue
+        if high >= top:
+            sys.exit(f"error: the backlog id range {low}-{top} is full (git config aidex.backlogIdRange)")
         high += 1
         new = f"BL-{high:03d}"
         (assign if cur else backfill)[f] = (cur, new)

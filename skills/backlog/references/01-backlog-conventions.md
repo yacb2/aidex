@@ -174,6 +174,15 @@ That is also why a marker is **kept** on success. The entry it names may sit on 
 
 `_claims/` is invisible to every reader of this tree: the markers carry no `.md` extension, and `validate.py`'s backlog walker globs `*.md` over the folder plus `_archive/` and `_deferred/`. It carries a `.gitignore` of its own (`*`) so it never reaches a diff — it is machine-local coordination state, not repo content.
 
+**Two computers, one backlog: give each clone its range.** The ledger is local to one clone, so two computers that register before they pull mint the same id. Set a range in **every** clone that shares the backlog, the first computer included:
+
+```bash
+git config aidex.backlogIdRange 1-4999      # in the clone of the first computer
+git config aidex.backlogIdRange 5000-9999   # in the clone of the second one
+```
+
+The next id is then the highest one inside the range plus one; ids of other ranges are not counted. Git never tracks the setting and every worktree of the clone reads it; a new clone needs it again. A clone with no range counts every id, so after a pull it goes on inside the other computer's range: one range alone protects nobody. Ranges must not overlap, which nothing checks. A full or malformed range is an error, never an id outside it. Renumbering after a clash is no substitute: once two items share an id, nothing tells which of them a commit trailer or a link meant.
+
 **Never mint an id by hand.** Reading the index for the highest number and adding one is the same race with a far wider window — minutes instead of microseconds — and ids have been minted twice that way. Only `register-item.sh` can take the claim, so an id that arrives any other way is unprotected by construction. `report_duplicate_ids` (`--check-ids`, `--reindex`) stays as the backstop: prevention and detection are both wanted, and the first does not replace the second.
 
 **One transitional gap, deliberately not migrated.** An item created *before* this change and still unmerged on a branch has no ledger marker, so a tree that cannot see that branch could mint its number once. `--check-ids` reports it; building a migration for a one-off would cost more than the fix.

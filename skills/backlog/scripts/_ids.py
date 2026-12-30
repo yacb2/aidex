@@ -7,6 +7,7 @@ id shape, the files they scan and the project-root rule live here once.
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 CONFORMING = re.compile(r"^BL-\d{3,5}$")  # register-item.sh mints 3-5 digits
@@ -21,6 +22,24 @@ def _git(start: Path, *args: str):
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def id_range(backlog: Path):
+    """(low, high) of the ids this clone may mint; twin of _backlog-lib.sh backlog_id_range."""
+    try:
+        r = subprocess.run(["git", "-C", str(backlog), "config", "--get", "aidex.backlogIdRange"],
+                           capture_output=True, text=True)
+    except FileNotFoundError:
+        return 1, 99999
+    if r.returncode == 1:
+        return 1, 99999
+    if r.returncode:
+        sys.exit(f"error: cannot read aidex.backlogIdRange from the git config of {backlog}")
+    raw = r.stdout.rstrip("\n")
+    m = re.fullmatch(r"([0-9]{1,5})-([0-9]{1,5})", raw)
+    if not m or not 1 <= int(m[1]) <= int(m[2]):
+        sys.exit(f"error: aidex.backlogIdRange is '{raw}', expected <low>-<high> within 1-99999, like 5000-9999")
+    return int(m[1]), int(m[2])
 
 
 def _nested_worktree_root(start: Path, ctx_root: Path):
