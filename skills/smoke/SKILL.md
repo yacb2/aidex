@@ -58,7 +58,8 @@ checks file for that action.** Say so in the first line.
    Its finds become rows.
 7. **Confirm every failure before reporting it**: alone, on a quiet machine, and against the
    list of false alarms in the reliable-walks file. Name what it contradicts: the server's rule,
-   another screen, the older app, the text on screen, an official source.
+   another screen, the older app, the text on screen, an official source. Read the code that does it:
+   behaviour that a comment or a decision explains is reported as a question, not as a fault.
 8. **Fix and walk again.** Each confirmed fault goes through `/aidex:bugfix` (failing test, fix),
    then the same job is walked again from its start. When the user asked only for a test, report
    first and fix what they accept. Repeat until a pass finds nothing serious.

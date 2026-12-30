@@ -54,7 +54,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | R5 | Q if risky, M | The same request sent several times at once, straight to the server | limits that hold on screen only |
 | R6 | Q if risky, M | The full round of states, back included, and the same action twice in a row | a state nobody can leave, a stale form after a second payment |
 | R7 | Q if risky, M | Two records that are each right alone and wrong together (paid quote linked to a paid invoice) | the same money counted twice |
-| R8 | Q if risky, M | The action on a record that another one uses, or that somebody just deleted or deactivated | records pointing at nothing, an account that comes back to life |
+| R8 | Q if risky, M | The action on a record that another one uses, or that somebody just deleted or deactivated. **From both ends:** list what the area's records point at (the client of an order, the machine of a repair) and delete, deactivate and move each of those from its own screen or by direct request | records pointing at nothing, an account that comes back to life |
 | R9 | Q if risky, M | The action as a role that may not, on screen **and** by direct request | a hidden button over an open door |
 | R10 | M | No network, then it returns; a server error on each list and form | "there is nothing" where there was an error, zeros as figures |
 | R11 | M | Session ended or access withdrawn while a form is open | work lost, a session that outlives the account |
@@ -65,7 +65,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 |---|---|---|---|
 | L1 | Q | The list opens, with rows, empty, and with a filter that finds nothing | the wrong empty message |
 | L2 | M | **Every** column filter one by one, dates included, with a value taken from the rows; then clear | a filter that breaks the list or filters another column |
-| L3 | M | Order, second page, search, page size; go to a record and come back | the filter that returns, the order across pages |
+| L3 | M | Order, second page, search, page size; then what the list **remembers**: with a filter on, and again after clearing it, leave and come back by each road (a record, the menu, another view of the same list, a reload) | the filter that returns, the order across pages |
 | L4 | M | One figure followed across list, record, summary, report and export | 4 on one screen, 6 on another |
 | L5 | M | Totals added by hand from the rows, to the cent, for one real case | a wrong sum |
 | L6 | F | Generated data against an outside source (holidays, rates, legal rules) | a calendar that is wrong everywhere the same way |
