@@ -59,8 +59,10 @@ reading and a "pass" worth trusting.
 1. Repeat the row alone, with a fresh record.
 2. Read the server's answer and its log: a refusal with a reason may be right.
 3. Look at the screenshot: is the walk on the screen it believes?
-4. Go through the list below.
-5. Name what it contradicts. With nothing to name, it is a doubt and goes to the doubts list.
+4. Ask what the walk used that this person cannot have: an address read from the database, an id, a request.
+   With only what they know and see, does it still happen?
+5. Go through the list below.
+6. Name what it contradicts. With nothing to name, it is a doubt and goes to the doubts list.
 
 ## False alarms already paid for
 
@@ -72,6 +74,7 @@ reading and a "pass" worth trusting.
 | "already exists", "cannot be created" | the name of a record deleted by an earlier run, or used by another flow |
 | a button that does nothing | a news or welcome window on top |
 | a field or option missing | hidden column, another label or accent, options not loaded yet, a second click that closed the list |
+| a deleted person gets back in | the walk took their address from the database, where the deletion had changed it |
 | 403 on every write | a port or host that the server does not trust |
 | a person cannot do something | seed data: no contract, no company, a date in another year |
 | a rule broken | the expectation was wrong: read the decision or the rule before the row |
