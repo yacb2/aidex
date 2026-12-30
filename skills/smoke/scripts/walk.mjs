@@ -61,8 +61,11 @@ export async function save(page, button, urlPart, timeout = 20000) {
   return { status: r.status(), body: await r.json().catch(() => null) };
 }
 
-/** n clicks in the same instant, before the screen can react. */
-export const clicks = (page, button, n = 3) => button.evaluate((e, k) => { for (let i = 0; i < k; i++) e.click(); }, n);
+/**
+ * n clicks as fast as the mouse gives them. Never `e.click()` in a loop: those share one task, so a button that
+ * its framework disables at the first click still gets the rest, which no finger can do.
+ */
+export const clicks = (page, button, n = 3) => button.click({ clickCount: n });
 
 /** The server receives the first write to `glob` and the screen never hears back. Later ones go through. */
 export async function loseAnswer(page, glob) {
