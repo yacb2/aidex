@@ -28,7 +28,12 @@ done
 
 # The impl loop is capped: without it a DO NOT SHIP verdict can bounce forever.
 grep -q 'At most 3 review rounds per unit' "$DIR/SKILL.md" || fail "impl-loop review-round cap missing"
-grep -q 'stop and hand the unit to the user' "$DIR/SKILL.md" || fail "impl-loop cap lost its hand-off to the user"
+# After the third round only bounded defects go on, once; a decision, a risk path or an unclean fourth goes to the user.
+flat="$(tr -s '[:space:]' ' ' < "$DIR/SKILL.md")"
+for part in 'run one fourth and last review limited to them' 'goes to the user with what each round found' \
+  'a choice of behaviour, scope or risk, a finding on a risk path (above), or a fourth review that is not clean'; do
+  case "$flat" in *"$part"*) ;; *) fail "impl-loop cap lost: $part" ;; esac
+done
 grep -q 'A risk path goes to `aidex:review-diff-opus` whatever its shape' "$DIR/SKILL.md" || fail "risk-path review trigger missing"
 
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)"; exit 1; fi
