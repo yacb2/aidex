@@ -59,7 +59,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 
 | # | Level | Check | What it catches |
 |---|---|---|---|
-| R1 | Q if risky, M | Three clicks in the same instant: one request, one record | double payment |
+| R1 | Q if risky, M | Three clicks as fast as a hand gives them: one request, one record | double payment |
 | R2 | Q if risky, M | The answer is lost and the person tries again: one record | a payment entered twice |
 | R3 | Q if risky, M | A form left open while the same record changes elsewhere, then saved | a paid invoice sent back to pending |
 | R4 | Q if risky, M | Two people edit the same record | one erases the other unsaid |
