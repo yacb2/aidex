@@ -44,5 +44,35 @@ for bad in "$D/wrong.tsv" "$D/none.tsv"; do
   if [[ $rc -eq 2 ]]; then echo "ok   $(basename "$bad") refused"; else echo "FAIL $(basename "$bad"): exit $rc"; fails=$((fails + 1)); fi
 done
 
+# Every check of the level has a row, before the walk (start) and at the close (check --level).
+# c <name> <want exit> <text> <command> <level> <result> <checks...>: one row per check
+c() {
+  local name="$1" want="$2" text="$3" cmd="$4" level="$5" res="$6" out rc n=0 e="" code=""; shift 6
+  [[ -n "$res" ]] && e=ok && code="$now"
+  { echo "$H"; for k in "$@"; do n=$((n + 1)); printf '%s\ta\tform\tadmin\t%s\tsaved\t%s\t%s\t%s\n' "$n" "$k" "$res" "$e" "$code"; done; } > "$D/t.tsv"
+  if [[ $cmd == start ]]; then out="$(python3 "$WT" start "$D/t.tsv" --level "$level" 2>&1)"; rc=$?
+  else out="$(python3 "$WT" check "$D/t.tsv" --repo "$D/r" --level "$level" 2>&1)"; rc=$?; fi
+  if [[ $rc -eq $want && "$out" == *"$text"* ]]; then echo "ok   $name"
+  else echo "FAIL $name: exit $rc (want $want): $out"; fails=$((fails + 1)); fi
+}
+now="$(python3 "$WT" stamp --repo "$D/r")"
+Q=(C1 C2 C3 C4 L1 P1 P3 S1 S2 S3)
+M=("${Q[@]}" C5 C6 C7 C8 C9 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 L2 L3 L4 L5 P2 P4 P5 S4 S5 S6)
+c "quick covered may start" 0 "ready" start quick "" "${Q[@]}"
+c "quick rows do not start a module" 1 "R8" start module "" "${Q[@]}"
+c "module covered may start" 0 "ready" start module "" "${M[@]}"
+c "module rows do not start a full" 1 "L6" start full "" "${M[@]}"
+c "one row, one check" 1 "without a row: C2 " start quick "" "C1 C2 on one record" C3 C4 L1 P1 P3 S1 S2 S3
+c "a code inside the text is not a row" 1 "without a row: S3 " start quick "" "${Q[@]:0:9}" "C9 upload lands in the S3 bucket"
+c "the code may be followed by words" 0 "ready" start quick "" "${Q[@]/%/: what it looks at}"
+c "a risky quick needs R1 to R9" 1 "without a row: R1 R2 R3 R4 R5 R6 R7 R8 R9 " start quick-risky "" "${Q[@]}"
+c "a risky quick with them may start" 0 "ready" start quick-risky "" "${Q[@]}" R1 R2 R3 R4 R5 R6 R7 R8 R9
+c "R10 is not R1" 1 "without a row: R1 " start module "" "${M[@]/%R1/R10}"
+c "a table filled after the walk does not start" 1 "already has results" start quick pass "${Q[@]}"
+c "a check that applies to nothing may start as not tested" 0 "ready" start quick not-tested "${Q[@]}"
+c "covered closes" 0 "10 pass" check quick pass "${Q[@]}"
+c "a hole does not close" 1 "without a row: S3" check quick pass "${Q[@]:0:9}"
+c "unknown level" 2 "usage" start medium "" "${Q[@]}"
+
 echo "test-walk-table: $fails failed"
 [[ $fails -eq 0 ]]

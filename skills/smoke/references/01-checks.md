@@ -17,6 +17,10 @@ write that as a `not-tested` row with the reason.
 
 Tab-separated, with this header: `id area element role check expect result evidence code`.
 
+- `check` starts with the code of the line below it comes from (`R8`); `walk-table.py start` and
+  `check --level` refuse a level with a code that opens no row.
+- One row, one element and one thing that must hold. "Every action works" in one cell hides the one
+  that was not tried; a script may fill thirty rows in one go.
 - `expect` is written before the walk and says what must hold, with the value when there is one.
 - `result`: empty (pending), `pass`, `fail`, `blocked`, `not-tested`.
 - `evidence`: for pass and fail, the request and status, the value read again, or a path; for
@@ -54,7 +58,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | R5 | Q if risky, M | The same request sent several times at once, straight to the server | limits that hold on screen only |
 | R6 | Q if risky, M | The full round of states, back included, and the same action twice in a row | a state nobody can leave, a stale form after a second payment |
 | R7 | Q if risky, M | Two records that are each right alone and wrong together (paid quote linked to a paid invoice) | the same money counted twice |
-| R8 | Q if risky, M | The action on a record that another one uses, or that somebody just deleted or deactivated. **From both ends:** list what the area's records point at (the client of an order, the machine of a repair) and delete, deactivate and move each of those from its own screen or by direct request | records pointing at nothing, an account that comes back to life |
+| R8 | Q if risky, M | The action on a record that another one uses, or that somebody just deleted or deactivated. **From both ends:** list what the area's records point at or keep a copy of (the client of an order, the machine of a repair, **a choice of a field, a type, a status**), from the model and not from memory; one row each: delete, deactivate, rename and move it from its own screen or by direct request | records pointing at nothing, an account that comes back to life |
 | R9 | Q if risky, M | The action as a role that may not, on screen **and** by direct request | a hidden button over an open door |
 | R10 | M | No network, then it returns; a server error on each list and form | "there is nothing" where there was an error, zeros as figures |
 | R11 | M | Session ended or access withdrawn while a form is open | work lost, a session that outlives the account |

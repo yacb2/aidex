@@ -26,7 +26,7 @@ figure that two screens tell differently. The checks below exist for those.
 
 The user's words win. With no words, take the lowest level that covers the diff. **A quick smoke
 that touches money, permissions, a state change or a deletion also runs rows R1 to R9 of the
-checks file for that action.** Say so in the first line.
+checks file for that action** (`quick-risky` for the script below). Say so in the first line.
 
 ## Workflow
 
@@ -43,7 +43,9 @@ checks file for that action.** Say so in the first line.
 3. **Write the table before the first click.** Read
    `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/01-checks.md` and turn the rows of the level
    into `.context/proofs/<YYYY-MM-DD>-<slug>/smoke.tsv`, one row per check, each with what must
-   hold. A check that has no row is a check nobody runs.
+   hold. Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/smoke/scripts/walk-table.py start <table> --level <level>`
+   and walk only when it says `ready`: a check that has no row is a check nobody runs, and a table
+   written after the walk hides what was forgotten.
 4. **Prepare the ground.** Read
    `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/02-reliable-walks.md` and do its "Before the
    walk" list: right build, right data copy, services played, machine free.
@@ -63,8 +65,8 @@ checks file for that action.** Say so in the first line.
 8. **Fix and walk again.** Each confirmed fault goes through `/aidex:bugfix` (failing test, fix),
    then the same job is walked again from its start. When the user asked only for a test, report
    first and fix what they accept. Repeat until a pass finds nothing serious.
-9. **Close** with `python3 ${CLAUDE_PLUGIN_ROOT}/skills/smoke/scripts/walk-table.py check <table> --repo <repo>`.
-   It refuses a pass with no evidence and names the passes that ran on older code. Update the
+9. **Close** with `python3 ${CLAUDE_PLUGIN_ROOT}/skills/smoke/scripts/walk-table.py check <table> --repo <repo> --level <level>`.
+   It refuses a pass with no evidence and a check with no row, and names the passes that ran on older code. Update the
    project file with what this run learned.
 
 For **full**, read `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/05-full-level.md` before step 3:
@@ -87,7 +89,8 @@ before the end time.
 In this order, in the user's language: the verdict in one sentence (can it be used, and what
 stops it); the faults, most serious first, with what a person would suffer; the table's counts by
 kind of check; **not tested**, with reasons; what only a person can judge, with the page left open
-there. At module and full it is a page (`/aidex:artifact`); at quick, a short message.
+there. At module and full it is a page (`/aidex:artifact`); at quick, or with nobody
+there to read a page (a headless run), a message.
 
 ## Where this ends
 

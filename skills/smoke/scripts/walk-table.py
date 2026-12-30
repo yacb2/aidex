@@ -2,20 +2,54 @@
 """walk-table.py: keeps the table of a smoke honest.
 
 usage: walk-table.py stamp --repo <repo> [--repo <repo>]
-       walk-table.py check <smoke.tsv> --repo <repo> [--repo <repo>]
+       walk-table.py start <smoke.tsv> --level <quick|quick-risky|module|full>
+       walk-table.py check <smoke.tsv> --repo <repo> [--repo <repo>] [--level <level>]
 
 stamp prints the code under test, one short commit per repo joined by '+', with '*' when
 the repo has uncommitted changes to tracked files. Pass the repos always in the same order.
-check prints the counts, what was not tested and the passes that ran on older code.
-Exit 0: every row has a result and the evidence it needs, and no pass is old. Exit 1: not
+start is run before the first click: every check of the level in references/01-checks.md needs a
+row whose `check` opens with its code, and no row but a not-tested one has a result yet.
+quick-risky adds R1 to R9. Exit 0: ready to walk. Exit 1: what is missing.
+check prints the counts, what was not tested and the passes that ran on older code; with --level, also the
+checks that have no row.
+Exit 0 of check: every row has a result and the evidence it needs, and no pass is old. Exit 1: not
 closed yet, with the rows to look at. Exit 2: the table cannot be read.
 """
 import csv
+import os
+import re
 import subprocess
 import sys
 
 COLUMNS = ["id", "area", "element", "role", "check", "expect", "result", "evidence", "code"]
 RESULTS = ["pass", "fail", "blocked", "not-tested"]
+
+
+LEVELS = {"quick": ["Q"], "quick-risky": ["Q", "Q if risky, M"]}
+LEVELS["module"] = LEVELS["quick-risky"] + ["M"]
+LEVELS["full"] = LEVELS["module"] + ["F"]
+CHECKS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "references", "01-checks.md")
+
+
+def without_row(rows, level):
+    """The checks of the level that open the `check` cell of no row."""
+    with open(CHECKS, encoding="utf-8") as f:
+        listed = re.findall(r"^\| ([A-Z]\d+) \| (Q|Q if risky, M|M|F) \|", f.read(), re.M)
+    named = {m[0] for r in rows if (m := re.match(r"[A-Z]\d+\b", r["check"]))}
+    return [k for k, when in listed if when in LEVELS[level] and k not in named]
+
+
+def start(path, level):
+    rows = read(path)
+    holes = without_row(rows, level)
+    filled = [r["id"] for r in rows if r["result"] not in ("", "not-tested")]
+    if holes:
+        print(f"checks without a row: {' '.join(holes)} (add them; one that applies to nothing here is a not-tested row)")
+    if filled:
+        print(f"already has results: {' '.join(filled)} (the table is written before the walk)")
+    if not holes and not filled:
+        print(f"ready: {len(rows)} rows cover the {level} level")
+    return 1 if holes or filled else 0
 
 
 def git(repo, *args):
@@ -45,7 +79,7 @@ def read(path):
     return [{k: (r[k] or "").strip() for k in COLUMNS} for r in rows]
 
 
-def check(path, repos):
+def check(path, repos, level=None):
     rows, now, bad, old, seen = read(path), stamp(repos), [], [], set()
     for r in rows:
         if not r["id"] or r["id"] in seen:
@@ -62,6 +96,8 @@ def check(path, repos):
                 bad.append(f"{r['id']}: pass without the code it ran on")
             elif r["code"] != now or "*" in now:  # uncommitted code has no name to come back to
                 old.append(r)
+    if level and (holes := without_row(rows, level)):
+        bad.append(f"checks without a row: {' '.join(holes)}")
     counts = ", ".join(f"{sum(r['result'] == k for r in rows)} {k}" for k in RESULTS)
     print(f"Smoke table: {len(rows)} rows, {counts}, {sum(not r['result'] for r in rows)} pending. Code now: {now}")
     for title, items in (
@@ -76,18 +112,24 @@ def check(path, repos):
 
 
 def main(argv):
-    repos, rest, it = [], [], iter(argv)
+    repos, rest, level, it = [], [], None, iter(argv)
     for a in it:
         if a == "--repo":
             repos.append(next(it, ""))
+        elif a == "--level":
+            level = next(it, "")
         else:
             rest.append(a)
+    if level is not None and level not in LEVELS:
+        rest = []
+    if level and not repos and len(rest) == 2 and rest[0] == "start":
+        return start(rest[1], level)
     if repos and all(repos):
         if rest == ["stamp"]:
             print(stamp(repos))
             return 0
         if len(rest) == 2 and rest[0] == "check":
-            return check(rest[1], repos)
+            return check(rest[1], repos, level)
     print(__doc__, file=sys.stderr)
     return 2
 
