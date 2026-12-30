@@ -17,6 +17,8 @@ It does not repeat the smoke, which was done before the release on a local copy.
 1. **The account can only read. This is the guard that counts**: the server enforces it, whatever the browser
    does. A user of its own for this step; never the account of a person, never an administrator. Do not trust
    the name of its role: count its permissions to add, change and delete, and look again at every release.
+   It must not show either: an account inside a customer's company appears in their lists of people, counts as
+   one more user, and gets their mail. Mark it as internal, or give it a company of its own.
 2. **The browser cuts the writes of the page.** `look()` of `scripts/look.mjs` lets out reads and, while it
    signs in, the POST to the sign-in address. The rest is stopped, and listed in `page.cut` unless the page
    was being left. Three things still get out:
