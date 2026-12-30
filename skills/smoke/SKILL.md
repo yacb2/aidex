@@ -45,7 +45,9 @@ checks file for that action** (`quick-risky` for the script below). Say so in th
    into `.context/proofs/<YYYY-MM-DD>-<slug>/smoke.tsv`, one row per check, each with what must
    hold. Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/smoke/scripts/walk-table.py start <table> --level <level>`
    and walk only when it says `ready`: a check that has no row is a check nobody runs, and a table
-   written after the walk hides what was forgotten.
+   written after the walk hides what was forgotten. **At module and full, a second reader goes over
+   the table before the walk** (row G1): read
+   `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/06-second-reader.md`, send it, and turn what it names into rows.
 4. **Prepare the ground.** Read
    `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/02-reliable-walks.md` and do its "Before the
    walk" list: right build, right data copy, services played, machine free.

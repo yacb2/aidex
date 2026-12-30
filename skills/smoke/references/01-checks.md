@@ -7,6 +7,7 @@ write that as a `not-tested` row with the reason.
 ## Contents
 
 - [The table](#the-table)
+- [The second reader](#the-second-reader)
 - [Forms and records](#forms-and-records)
 - [Risk rows](#risk-rows)
 - [Lists and figures](#lists-and-figures)
@@ -20,7 +21,8 @@ Tab-separated, with this header: `id area element role check expect result evide
 - `check` starts with the code of the line below it comes from (`R8`); `walk-table.py start` and
   `check --level` refuse a level with a code that opens no row.
 - One row, one element and one thing that must hold. "Every action works" in one cell hides the one
-  that was not tried; a script may fill thirty rows in one go.
+  that was not tried; a script may fill thirty rows in one go. When half of what a row names was
+  compared, it is two rows, and one of them is still pending.
 - `expect` is written before the walk and says what must hold, with the value when there is one.
 - `result`: empty (pending), `pass`, `fail`, `blocked`, `not-tested`.
 - `evidence`: for pass and fail, the request and status, the value read again, or a path; for
@@ -29,6 +31,12 @@ Tab-separated, with this header: `id area element role check expect result evide
 
 List the elements from the code (routes, menu entries, buttons, row menus, bulk actions, dialogs),
 not from what is visible: actions behind a right click or a role are the ones nobody tries.
+
+## The second reader
+
+| # | Level | Check | What it catches |
+|---|---|---|---|
+| G1 | M | A fresh agent reads the code against this table, before the walk, and names the conditions no row would catch; they become rows. How: `06-second-reader.md`, in this folder | the check nobody thought of |
 
 ## Forms and records
 
@@ -70,7 +78,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | L1 | Q | The list opens, with rows, empty, and with a filter that finds nothing | the wrong empty message |
 | L2 | M | **Every** column filter one by one, dates included, with a value taken from the rows; then clear | a filter that breaks the list or filters another column |
 | L3 | M | Order, second page, search, page size; then what the list **remembers**: with a filter on, and again after clearing it, leave and come back by each road (a record, the menu, another view of the same list, a reload) | the filter that returns, the order across pages |
-| L4 | M | One figure followed across list, record, summary, report and export | 4 on one screen, 6 on another |
+| L4 | M | One figure followed across list, record, summary, report and export; **every** figure column, with a record in each state it can be in (out, lost, retired, cancelled) | 4 on one screen, 6 on another |
 | L5 | M | Totals added by hand from the rows, to the cent, for one real case | a wrong sum |
 | L6 | F | Generated data against an outside source (holidays, rates, legal rules) | a calendar that is wrong everywhere the same way |
 
