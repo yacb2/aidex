@@ -21,7 +21,7 @@ figure that two screens tell differently. The checks below exist for those.
 | Level | When | Size |
 |---|---|---|
 | **quick** | one new view, one form, a small change | up to about 25 rows and 15 minutes; in this session or one walker |
-| **module** | "test the X module", every form of an area, a change to a shared write path | one table per area of 5 to 15 screens; about 12 minutes of walk per area on a free machine, up to three times that on a loaded one |
+| **module** | "test the X module", every form of an area, a change to a shared write path | one table per area of 5 to 15 screens; 11 to 65 minutes of walk per area, measured |
 | **full** | before a release, a migration from another app, "everything", a whole night | the module level on what changed or is used most, complete jobs from end to end, then a closing pass on the final code |
 
 The user's words win. With no words, take the lowest level that covers the diff. **A quick smoke
@@ -88,7 +88,21 @@ of its own, never part of a level.
 - **What was not tested is always listed**, with the reason, at the same height as the results.
 - **Code changed after a pass makes that pass old.** Walk again what the change can reach.
 - **A step that did not happen is `blocked`**, never a pass and never left out.
+- **A row about a form or a list is walked on its screen.** A direct request proves the server and says nothing of the form.
 - Check with the eyes of the role that uses the screen; an administrator sees no permission fault.
+
+## What it tends to miss
+
+It lowers the risk; it never proves that nothing is left. With faults planted on purpose, the module level found
+15 of 18 serious ones. Say these in the report when they apply:
+
+- the wiring of a form or a list that a script reached by request: a picker that never saves, a column that does not sort;
+- what only a date shows, when the clocks of server and browser were not moved;
+- a rule that nobody wrote down: it comes back as a question;
+- phone apps, push notices, real location, and any browser but the one used.
+
+For money, hours and permissions before a release, a second module walk by a fresh walker that has not seen the first
+report found serious faults the first one passed.
 
 ## Report
 
