@@ -61,6 +61,17 @@ export async function save(page, button, urlPart, timeout = 20000) {
   return { status: r.status(), body: await r.json().catch(() => null) };
 }
 
+/** Evidence of a save, for the table: each typed field beside what was read of it; `walk-table.py check` compares them. */
+export const pairs = (typed, read) => Object.keys(typed)
+  .map((k) => `${k.replace(/[[\]\s]+|=>|->|→/g, " ").trim()} [${cell(typed[k])}] => [${read[k] === undefined ? "(not read)" : cell(read[k])}]`).join("; ");
+// One line, no brackets, and two values that differ never look the same. For text, numbers and JSON, not for a Set or a Map.
+const cell = (v) => {
+  const plain = JSON.parse(JSON.stringify(v ?? "", (_, x) => (x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x)));
+  const text = JSON.stringify(plain);
+  return (typeof plain === "string" ? text.slice(1, -1) : text).replaceAll("[", "\\u005b").replaceAll("]", "\\u005d");
+};
+
 /**
  * n clicks as fast as a hand gives them, 60 ms apart. With no time between them, or with `e.click()` in a loop, a button
  * that its framework disables at the first click still gets the rest, which no finger can do.

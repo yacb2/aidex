@@ -32,6 +32,7 @@ reading and a "pass" worth trusting.
 - Wait for **what the person waits for**: the row, the heading, the field with its value. Not a fixed
   time, and not "network idle": polling never lets it end, and a fast idle comes before the data.
 - After a save, wait for **its request** and read the status, then reload and read the value again.
+  Compare them one by one, every field that was typed: a log that shows the difference is worth nothing if nobody reads it.
 - Record from the start everything that is gone before it is read: notices, console errors, answers of
   400 and above, and every write with its body. `scripts/walk.mjs` does it.
 - After every click, check that something happened. A click that did nothing is a finding or a fault

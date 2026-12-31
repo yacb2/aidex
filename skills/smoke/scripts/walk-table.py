@@ -11,7 +11,8 @@ start is run before the first click: every check of the level in references/01-c
 row whose `check` opens with its code, and no row but a not-tested one has a result yet.
 quick-risky adds R1 to R9. Exit 0: ready to walk. Exit 1: what is missing.
 check prints the counts, what was not tested and the passes that ran on older code; with --level, also the
-checks that have no row.
+checks that have no row. A pass whose evidence holds `[due] => [read]` with two different values is
+refused, and C1, C2 and L8 pass only with at least one such pair.
 Exit 0 of check: every row has a result and the evidence it needs, and no pass is old. Exit 1: not
 closed yet, with the rows to look at. Exit 2: the table cannot be read.
 """
@@ -28,14 +29,35 @@ RESULTS = ["pass", "fail", "blocked", "not-tested"]
 LEVELS = {"quick": ["Q"], "quick-risky": ["Q", "Q if risky, M"]}
 LEVELS["module"] = LEVELS["quick-risky"] + ["M"]
 LEVELS["full"] = LEVELS["module"] + ["F"]
+PAIRED = ["C1", "C2", "L8"]
+VALUE = r"\[([^\[\]]*)\]"
+PAIR = re.compile(VALUE + r"\s*=>\s*(?=" + VALUE + ")")  # the second value stays, so a chain is compared link by link
+CHAIN = re.compile(rf"{VALUE}(\s*=>\s*{VALUE})+")
 CHECKS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "references", "01-checks.md")
+
+
+def code_of(row):
+    m = re.match(r"[A-Z]\d+\b", row["check"])
+    return m[0] if m else None
+
+
+def unequal(row):
+    """Why the evidence of a pass does not show that what was due is what was read."""
+    text, paired = row["evidence"], code_of(row) in PAIRED
+    pairs = [(a.strip(), b.strip()) for a, b in PAIR.findall(text)]
+    out = [f"pass, but due [{a}], read [{b}]" for a, b in pairs if a != b]
+    if paired and not pairs:
+        out.append(f"{code_of(row)} passes with [due] => [read] for each value")
+    elif paired and re.search(r"[\[\]]|=>|->|→", CHAIN.sub("", text)):
+        out.append("brackets and arrows are only for pairs here, [due] => [read], with no bracket inside a value")
+    return out
 
 
 def without_row(rows, level):
     """The checks of the level that open the `check` cell of no row."""
     with open(CHECKS, encoding="utf-8") as f:
         listed = re.findall(r"^\| ([A-Z]\d+) \| (Q|Q if risky, M|M|F) \|", f.read(), re.M)
-    named = {m[0] for r in rows if (m := re.match(r"[A-Z]\d+\b", r["check"]))}
+    named = {code_of(r) for r in rows}
     return [k for k, when in listed if when in LEVELS[level] and k not in named]
 
 
@@ -92,6 +114,8 @@ def check(path, repos, level=None):
         elif not r["evidence"]:
             bad.append(f"{r['id']}: {r['result']} without " + ("evidence" if r["result"] in RESULTS[:2] else "a reason"))
         if r["result"] == "pass":
+            if r["evidence"]:
+                bad += [f"{r['id']}: {why}" for why in unequal(r)]
             if not r["code"]:
                 bad.append(f"{r['id']}: pass without the code it ran on")
             elif r["code"] != now or "*" in now:  # uncommitted code has no name to come back to

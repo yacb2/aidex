@@ -17,6 +17,9 @@ minutes. One screen long. Facts, no rules, and nothing that `testing.md` already
    `07-after-a-release.md`; say it in the report, once.
 6. Never a password, a key or a real person's data: name the seed or the variable that holds it.
 
+A folder with no `.context/` gets one, for this file and for the table under `.context/proofs/`. Where nothing
+can be written there, say in the report that no project file was left and where the table is.
+
 When the project does not commit `.context/`, the file stays local; say it once.
 
 ## Keep it true

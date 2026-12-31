@@ -26,7 +26,11 @@ Tab-separated, with this header: `id area element role check expect result evide
 - `expect` is written before the walk and says what must hold, with the value when there is one.
 - `result`: empty (pending), `pass`, `fail`, `blocked`, `not-tested`.
 - `evidence`: for pass and fail, the request and status, the value read again, or a path; for
-  blocked and not-tested, the reason.
+  blocked and not-tested, the reason. A value that was saved or moved is written as a pair,
+  `street [Mayor 3] => [Mayor 3]`: first what had to be there (what was typed, or the figure that was due), then what
+  was read; never before and after. Both in the same form: 12.50 and 12,50 are one value. `pairs()` of `walk.mjs`
+  writes them. Give each value of C1, C2 and L8 its pair: `walk-table.py check` refuses their pass with none, or with
+  other brackets or arrows beside them (write `POST 201`), and any pass whose pair differs.
 - `code`: what `walk-table.py stamp --repo <repo> [--repo <repo>]` prints, taken when the row runs.
 
 List the elements from the code (routes, menu entries, buttons, row menus, bulk actions, dialogs),
@@ -82,6 +86,7 @@ For anything that moves money, changes a state, gives access or deletes. The rec
 | L5 | M | Totals added by hand from the rows, to the cent, for one real case and one with something missing (no price, no schedule, old records), **before and after editing one row** | a wrong sum, a total that only counts what was edited |
 | L6 | F | Generated data against an outside source (holidays, rates, legal rules) | a calendar that is wrong everywhere the same way |
 | L7 | M | Whatever has a start and an end, across an edge of time: midnight, month, year, clock change, with each part of it **open and already closed** at the edge; read both sides. Name the two dates below that matter most here and stand on them | hours or money on the wrong day, counted twice or lost |
+| L8 | M | **Each figure that depends on others** (free units, balance, hours left, places taken, a count) read right before and right after **every action that moves it**: assign, remove, confirm, send out, take back, cancel, delete. One row per action, with the exact amount it must move by, zero included: `free before 5, after assigning 1: [4] => [4]` | a figure right at the start and at the end and wrong in between, the same unit taken twice |
 
 **Dates to stand on (L7):** last and first day of a month, a week over two months, 31 December and 1 January,
 a quarter end, 29 February, the change of the clock. Data dated there is not enough when a page or a rule reads
