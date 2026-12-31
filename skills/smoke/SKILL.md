@@ -96,8 +96,8 @@ of its own, never part of a level.
 
 ## What it tends to miss
 
-It lowers the risk; it never proves that nothing is left. With faults planted on purpose in five areas, the module level
-found 26 of 30 serious ones. Say these in the report when they apply:
+It lowers the risk; it never proves that nothing is left. Measured over five areas, the module level found
+26 of 30 serious faults. Say these in the report when they apply:
 
 - the wiring of a form or a list that a script reached by request: a picker that never saves, a column that does not sort;
 - what only a date shows, when the clocks of server and browser were not moved;
