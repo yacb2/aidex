@@ -75,6 +75,9 @@ For **full**, read `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/05-full-level.
 the order by real use and risk, comparing two apps, and the closing pass that has to fit
 before the end time.
 
+**Money, hours and permissions are walked twice before a release**, and only there: a second module walk by a fresh
+walker that is not told what the first one found. It has found serious faults that the first one passed.
+
 **After a release**, a five-minute look at production, with an account that only reads and a browser that
 cuts the writes of the page: read `${CLAUDE_PLUGIN_ROOT}/skills/smoke/references/07-after-a-release.md`. It is a step
 of its own, never part of a level.
@@ -100,9 +103,6 @@ It lowers the risk; it never proves that nothing is left. With faults planted on
 - what only a date shows, when the clocks of server and browser were not moved;
 - a rule that nobody wrote down: it comes back as a question;
 - phone apps, push notices, real location, and any browser but the one used.
-
-For money, hours and permissions before a release, a second module walk by a fresh walker that has not seen the first
-report found serious faults the first one passed.
 
 ## Report
 
