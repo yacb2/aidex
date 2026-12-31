@@ -21,6 +21,7 @@ APPLY=0
 # while _lib.sh consumers wrote to the main tree. Pinned by
 # conventions/scripts/test-find-project-root.sh (no private copies).
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../conventions/scripts" && pwd -P)/_lib.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/_backlog-lib.sh"
 
 ROOT="$(find_project_root)"
 BACKLOG_DIR="$ROOT/.context/backlog"
@@ -29,7 +30,10 @@ BACKLOG_DIR="$ROOT/.context/backlog"
 # current max id across active + archive + deferred + claims. Only ids in register-item.sh's
 # 3-5 digit window count: a legacy BL-20260610 would otherwise inflate the sequence, and a
 # deferred item or a claim marker holds an id that must not be minted again.
-max=0
+# Same range as register-item.sh next_backlog_id: ids of another computer's range do not count.
+range="$(backlog_id_range "$BACKLOG_DIR")" || exit 2
+read -r lo hi <<<"$range"
+max=$((lo-1))
 read_id_num() {
   awk '/^---[[:space:]]*$/{c++; if(c==2) exit} c==1 && $1 ~ /^id:/ {v=$2; gsub(/[^0-9]/,"",v); print v; exit}' "$1"
 }
@@ -37,7 +41,7 @@ shopt -s nullglob
 for f in "$BACKLOG_DIR"/*.md "$BACKLOG_DIR"/_archive/*.md "$BACKLOG_DIR"/_deferred/*.md; do
   [[ -f "$f" ]] || continue
   n="$(read_id_num "$f")"
-  [[ -n "$n" && ${#n} -ge 3 && ${#n} -le 5 ]] && (( 10#$n > max )) && max=$((10#$n))
+  [[ -n "$n" && ${#n} -ge 3 && ${#n} -le 5 ]] && (( 10#$n > max && 10#$n <= hi )) && max=$((10#$n))
 done
 # Same ledger location as register-item.sh backlog_claims_dir (BL-239): from a linked
 # worktree the claims live in the MAIN tree's .context/backlog/_claims. Copied, not sourced:
@@ -52,7 +56,7 @@ if common="$(git -C "$BACKLOG_DIR" rev-parse --path-format=absolute --git-common
 fi
 for f in "$CLAIMS_DIR"/BL-*; do
   n="$(basename "$f")"
-  [[ "$n" =~ ^BL-([0-9]{3,5})$ ]] && (( 10#${BASH_REMATCH[1]} > max )) && max=$((10#${BASH_REMATCH[1]}))
+  [[ "$n" =~ ^BL-([0-9]{3,5})$ ]] && (( 10#${BASH_REMATCH[1]} > max && 10#${BASH_REMATCH[1]} <= hi )) && max=$((10#${BASH_REMATCH[1]}))
 done
 
 changed=0
@@ -64,6 +68,7 @@ for f in $(printf '%s\n' "$BACKLOG_DIR"/*.md | sort) $(printf '%s\n' "$BACKLOG_D
   [[ -n "$(read_id_num "$f")" ]] && continue   # already has id
   # only touch files that have a title line in front-matter
   grep -qE '^title:' "$f" || continue
+  (( max < hi )) || die "the backlog id range $lo-$hi is full (git config aidex.backlogIdRange)"
   max=$((max+1))
   newid="$(printf 'BL-%03d' "$max")"
   if [[ $APPLY -eq 1 ]]; then
